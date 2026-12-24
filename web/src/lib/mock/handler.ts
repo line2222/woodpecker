@@ -313,11 +313,14 @@ function mockTaskAssetID(taskID: string): number | undefined {
 
 function mockAssetCounts(taskID?: string | null): Record<string, number> {
   const numericTaskID = taskID ? mockTaskAssetID(taskID) : undefined;
-  return mockAssets.reduce<Record<string, number>>((counts, asset) => {
-    if (taskID && (numericTaskID === undefined || !asset.task_ids.includes(numericTaskID))) return counts;
-    counts[asset.type] = (counts[asset.type] ?? 0) + 1;
-    return counts;
+  const counts = mockAssets.reduce<Record<string, number>>((out, asset) => {
+    if (taskID && (numericTaskID === undefined || !asset.task_ids.includes(numericTaskID))) return out;
+    out[asset.type] = (out[asset.type] ?? 0) + 1;
+    return out;
   }, {});
+  counts.unauth_endpoint = 0;
+  counts.unauth_page = 0;
+  return counts;
 }
 
 function mockAssetMatchesDSL(asset: Asset, dsl: string): boolean {
@@ -1523,6 +1526,19 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
 
   // ── assets ──
   if (path === "/assets/counts") return mockAssetCounts(q.get("task_id"));
+  if (path === "/assets/unauth" && m === "GET") {
+    const kind = q.get("kind") === "page" ? "page" : "endpoint";
+    const list = mockAssets.filter(
+      (asset) => (asset.extra as { unauth?: { kind?: string } } | undefined)?.unauth?.kind === kind,
+    );
+    const limit = Number(q.get("limit") ?? 50);
+    const offset = Number(q.get("offset") ?? 0);
+    const page = list.slice(offset, offset + limit);
+    return { count: page.length, total: list.length, assets: page };
+  }
+  if (path === "/assets/unauth/scan" && m === "POST") {
+    return { scanned: 0, skipped: 0, unauth_endpoint: 0, unauth_page: 0, unauth_page_suspected: 0 };
+  }
   if (path === "/assets" && m === "GET") {
     const type = q.get("type") ?? "";
     const taskID = q.get("task_id");
