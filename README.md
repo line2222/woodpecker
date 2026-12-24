@@ -2,7 +2,7 @@
 
 # Woodpecker · 啄木鸟
 
-Woodpecker（啄木鸟）— AI 自主渗透测试系统（Go 后端 + Next.js 前端），基于 ARTEX 二次开发
+Woodpecker（啄木鸟）— AI 自主渗透测试系统（Go 后端 + Next.js 前端），覆盖资产发现、未授权识别、漏洞探索与报告生成。
 
 
 🌐 **在线 Demo**： [https://woodpecker-demo.vercel.app/](https://woodpecker-demo.vercel.app/)
@@ -59,6 +59,22 @@ Woodpecker（啄木鸟）— AI 自主渗透测试系统（Go 后端 + Next.js �
 - 在「**资产同步**」页填 ScopeSentry 的地址与 API Key，接入数据源；
 - 按**项目**或**任务**维度选择要同步的目标与资产类型（域名 / 子域 / IP / 端口 / 站点 / 端点…）；
 - 一键导入并按公司资产范围归并，直接进入 Woodpecker 的资产图供 agent 探索使用。
+
+## 未授权识别与资产导出
+
+资产页在「接口」标签后提供 **未授权接口 / 未授权页面** 两个识别入口：
+
+- 点击右侧识别按钮，会对已登记的 HTTP 接口与页面发起一次**不带 Cookie / Authorization** 的只读探测；POST / PUT / PATCH / DELETE 等写方法自动跳过；
+- **接口**：2xx 且返回 JSON/XML 业务数据才计入，并排除登录、验证码、SSO、401/403、系统异常、令牌失效等响应；
+- **页面**：优先识别服务端已渲染的受限页面；纯前端 SPA 壳会用本机 Chromium/Chrome 实际渲染一次再判定，登录页与空壳剔除，仍无法判断时列为「疑似」；
+- 识别结果写入资产 `extra.unauth`，包含状态码、内容类型、证据片段、判定级别和识别时间，可随时重新识别；
+- 无头浏览器自动查找 `chromium` / `google-chrome` / Playwright Chromium / Windows Chrome；也可用 `WOODPECKER_HEADLESS_BROWSER=/path/to/chrome` 指定。
+
+资产页右上角 **导出** 支持：
+
+- **范围**：全部资产（所有类型）或当前筛选（当前标签、DSL 搜索条件、未授权视图）；
+- **格式**：CSV（UTF-8 BOM，Excel 可直接打开）或 JSON（完整资产字段）；
+- CSV 覆盖企业、根域名、IP、子域名、应用、服务、接口，并包含未授权判定字段 `unauth_kind` / `unauth_confidence` / `unauth_status` / `unauth_evidence`。
 
 ---
 
