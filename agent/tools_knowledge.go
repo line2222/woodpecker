@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/woodpecker/knowledge"
+	"github.com/line2222/woodpecker/knowledge"
 )
 
 // search_knowledge — semantic (or keyword-fallback) retrieval over the two-layer

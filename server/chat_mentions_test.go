@@ -14,8 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/woodpecker/agent"
-	"github.com/Autumn-27/woodpecker/db"
+	"github.com/line2222/woodpecker/agent"
+	"github.com/line2222/woodpecker/db"
 )
 
 func TestChatMentionParsing(t *testing.T) {

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/db"
+	"github.com/line2222/woodpecker/db"
 )
 
 func (s *Server) reportAdmin(r *http.Request) bool {

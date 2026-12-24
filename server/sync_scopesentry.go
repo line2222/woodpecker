@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/mcphttp"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/mcphttp"
 )
 
 // 资产同步（ScopeSentry 数据源）。

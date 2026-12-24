@@ -16,10 +16,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/agent"
-	"github.com/Autumn-27/woodpecker/config"
-	"github.com/Autumn-27/woodpecker/selfupdate"
-	"github.com/Autumn-27/woodpecker/server"
+	"github.com/line2222/woodpecker/agent"
+	"github.com/line2222/woodpecker/config"
+	"github.com/line2222/woodpecker/selfupdate"
+	"github.com/line2222/woodpecker/server"
 )
 
 // version is the build version, injected at release time via

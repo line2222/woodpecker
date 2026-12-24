@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	pgdb "github.com/Autumn-27/woodpecker/db"
+	pgdb "github.com/line2222/woodpecker/db"
 )
 
 func TestSeedAssociatesTargetAssetWithTask(t *testing.T) {

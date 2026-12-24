@@ -9,8 +9,8 @@ import (
 
 	acperm "github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/knowledge"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/knowledge"
 )
 
 // compactIntents distills intents to {id, summary, state, asset_ids, parents,

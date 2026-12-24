@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/agent"
+	"github.com/line2222/woodpecker/agent"
 )
 
 func TestPauseCancelsWithNamedCause(t *testing.T) {

@@ -25,8 +25,8 @@ import (
 
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/skill"
-	"github.com/Autumn-27/woodpecker/agent"
-	"github.com/Autumn-27/woodpecker/db"
+	"github.com/line2222/woodpecker/agent"
+	"github.com/line2222/woodpecker/db"
 )
 
 // validSkillName checks the agentskills.io name constraints, widened so a skill can

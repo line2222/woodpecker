@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/llmusage"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/llmusage"
 )
 
 const enrichWorkerLane = "enrich"

@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/knowledge"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/knowledge"
 )
 
 func (s *Server) kb() *knowledge.Service { return knowledge.NewService(s.m.pg) }

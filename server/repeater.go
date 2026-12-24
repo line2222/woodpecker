@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/useragent"
+	"github.com/line2222/woodpecker/useragent"
 )
 
 type repeaterHeader struct {

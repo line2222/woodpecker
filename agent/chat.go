@@ -11,9 +11,9 @@ import (
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/norma/transcript"
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/guard"
-	"github.com/Autumn-27/woodpecker/intercept"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/guard"
+	"github.com/line2222/woodpecker/intercept"
 )
 
 // ChatAgent is the generic, task-independent conversational runner behind the chat

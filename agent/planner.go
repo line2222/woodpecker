@@ -12,8 +12,8 @@ import (
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 	"github.com/Autumn-27/norma/transcript"
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/intercept"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/intercept"
 )
 
 // Planner is the event-driven LLM planner (docs §4.3): each time the asset or

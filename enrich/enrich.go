@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/useragent"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/useragent"
 
 	"github.com/miekg/dns"
 	"github.com/projectdiscovery/dnsx/libs/dnsx"

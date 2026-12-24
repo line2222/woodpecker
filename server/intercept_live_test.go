@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/woodpecker/agent"
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/intercept"
+	"github.com/line2222/woodpecker/agent"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/intercept"
 )
 
 // Opt-in model regression: sends synthetic review inputs only, never executes

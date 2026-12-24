@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/report"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/report"
 )
 
 type reportJob struct {

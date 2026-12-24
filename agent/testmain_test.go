@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Autumn-27/woodpecker/db"
+	"github.com/line2222/woodpecker/db"
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 

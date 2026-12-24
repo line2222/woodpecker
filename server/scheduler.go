@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/db"
+	"github.com/line2222/woodpecker/db"
 )
 
 // Scheduler drives P3 triggers: on each tick it fires due interval triggers and
