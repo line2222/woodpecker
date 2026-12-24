@@ -9,9 +9,9 @@ import (
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/intercept"
-	"github.com/Autumn-27/woodpecker/sidequestion"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/intercept"
+	"github.com/line2222/woodpecker/sidequestion"
 )
 
 // captureRun drives one agent turn-to-completion over Session.Prompt and emits a

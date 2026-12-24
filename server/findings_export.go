@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/report"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/report"
 )
 
 // writeFindingsMarkdownZip writes one Markdown file per finding into a zip.

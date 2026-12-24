@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/notify"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/notify"
 )
 
 // 全局设置键（存在 settings 键值表里，无需建表）。

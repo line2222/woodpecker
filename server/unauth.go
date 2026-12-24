@@ -19,8 +19,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/useragent"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/useragent"
 )
 
 // 未授权识别：对已登记的 HTTP 页面（service）和接口（endpoint）发起一次不带

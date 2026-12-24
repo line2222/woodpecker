@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/traffic"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/traffic"
 )
 
 // TrafficExchangeDTO is the wire shape for one recorded HTTP exchange metadata.

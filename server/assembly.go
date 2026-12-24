@@ -10,8 +10,8 @@ import (
 
 	"github.com/Autumn-27/norma/skill"
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/woodpecker/agent"
-	"github.com/Autumn-27/woodpecker/db"
+	"github.com/line2222/woodpecker/agent"
+	"github.com/line2222/woodpecker/db"
 )
 
 // wireAgentAugment connects the PG agent_visibility table into the agent runtime:

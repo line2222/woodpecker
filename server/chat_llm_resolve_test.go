@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/woodpecker/db"
+	"github.com/line2222/woodpecker/db"
 )
 
 // TestChatUnavailableReasonDistinguishesStates pins the operator-facing message

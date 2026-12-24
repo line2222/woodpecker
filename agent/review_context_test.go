@@ -9,9 +9,9 @@ import (
 
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/woodpecker/db"
-	"github.com/Autumn-27/woodpecker/guard"
-	"github.com/Autumn-27/woodpecker/intercept"
+	"github.com/line2222/woodpecker/db"
+	"github.com/line2222/woodpecker/guard"
+	"github.com/line2222/woodpecker/intercept"
 )
 
 // Real PostgreSQL + SDK hooks: Worker reviews receive the current call only.

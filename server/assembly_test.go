@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	actool "github.com/Autumn-27/norma/tool"
-	"github.com/Autumn-27/woodpecker/agent"
-	"github.com/Autumn-27/woodpecker/db"
+	"github.com/line2222/woodpecker/agent"
+	"github.com/line2222/woodpecker/db"
 )
 
 // hasSkillTool reports whether the packed tool set contains the Skill meta-tool.

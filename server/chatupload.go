@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/woodpecker/db"
+	"github.com/line2222/woodpecker/db"
 )
 
 // maxChatUpload caps a single chat-attachment upload request (memory + spill).

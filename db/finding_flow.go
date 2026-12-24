@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Autumn-27/woodpecker/notify"
+	"github.com/line2222/woodpecker/notify"
 )
 
 // ErrFindingNotFound reports a missing standalone finding row.
