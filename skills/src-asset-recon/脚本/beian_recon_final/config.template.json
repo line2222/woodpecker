@@ -1,0 +1,11 @@
+{
+  "proxy_url": "<你的代理提取式API地址: http://厂商域名/...?...&num=1&format=text 须返回 大陆住宅 ip:port>",
+  "batch_defaults": {
+    "tabs": "APP,小程序",
+    "per_tab": true,
+    "session_units": 1,
+    "unit_budget": 55,
+    "max_pages": 5,
+    "out": "output_ap"
+  }
+}

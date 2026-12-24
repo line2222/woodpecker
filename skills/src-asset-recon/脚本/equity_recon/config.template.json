@@ -1,0 +1,15 @@
+{
+  "cookie": "<你的爱企查Cookie整串: 浏览器登录aiqicha.baidu.com后 F12网络面板任一请求的Cookie请求头整行>",
+  "mode": "down",
+  "depth": 4,
+  "min_ratio": 50.0,
+  "basic_levels": 2,
+  "min_ratio_up": 10.0,
+  "max_up_depth": 8,
+  "exclude_status": ["注销", "吊销"],
+  "request_interval": [4, 8],
+  "captcha_manual": true,
+  "page_size": 20,
+  "max_pages": 50,
+  "out": "output"
+}
