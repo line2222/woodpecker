@@ -4,16 +4,13 @@
 
 Woodpecker（啄木鸟）— AI 自主渗透测试系统（Go 后端 + Next.js 前端），覆盖资产发现、未授权识别、漏洞探索与报告生成。
 
-
-🌐 **在线 Demo**： [https://woodpecker-demo.vercel.app/](https://woodpecker-demo.vercel.app/)
-
 </div>
 
 ---
 
 ## 截图预览
 
-> 完整交互见[在线 Demo](https://woodpecker-demo.vercel.app/)。
+以下为当前界面截图。
 
 | 仪表盘（总览 / Token 消耗 / 活动流） | 任务列表 |
 | :---: | :---: |
