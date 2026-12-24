@@ -15,6 +15,11 @@ Woodpecker（啄木鸟）— AI 自主渗透测试系统（Go 后端 + Next.js �
 - **资产导出**：支持 CSV / JSON，一键导出全部资产或当前筛选（标签、DSL 搜索、未授权视图）；覆盖企业、根域名、IP、子域名、应用、服务、接口，并附带未授权判定字段，CSV 可直接用 Excel 打开。
 - **识别结果可复核**：每次识别把状态码、内容类型、证据片段、判定级别和识别时间写入资产 `extra.unauth`，支持重复扫描自动更新，不会留下无法解释的标记。
 - **只读探测保护**：识别只发 GET / HEAD，POST / PUT / PATCH / DELETE 等写方法自动跳过，避免识别动作本身改变线上数据。
+- **手工发包与截图**：内置 HTTP Repeater，支持原始请求/响应查看和截图模式，可直接产出报告证据图。
+- **报告管理**：漏洞报告集中管理，支持生成、预览、导出与交付文件留存。
+- **多用户管理**：用户、角色、RBAC 权限和平台审计日志，支持多人协作与操作追溯。
+- **AI 漏洞分析**：结合真实证据和复现过程，一键生成结构化漏洞描述、风险判断与修复建议。
+- **证据截图**：漏洞详情支持上传、预览和删除证据截图，可直接作为报告与复核依据。
 
 ---
 
@@ -92,8 +97,8 @@ Woodpecker（啄木鸟）— AI 自主渗透测试系统（Go 后端 + Next.js �
 ### 方式一：一键安装脚本（推荐）
 
 ```bash
-git clone https://github.com/Autumn-27/woodpecker.git
-cd Woodpecker
+git clone https://github.com/line2222/woodpecker.git
+cd woodpecker
 ./install.sh
 ```
 
@@ -107,10 +112,10 @@ cd Woodpecker
 ### 方式二：Docker Compose（手动）
 
 ```bash
-git clone https://github.com/Autumn-27/woodpecker.git
-cd Woodpecker
+git clone https://github.com/line2222/woodpecker.git
+cd woodpecker
 cp .env.example .env          # 填 POSTGRES_PASSWORD、可选 ANTHROPIC_API_KEY
-docker compose up -d          # 拉取 autumn27/woodpecker 镜像 + postgres
+docker compose up -d          # 构建/启动 woodpecker 镜像 + postgres
 # → http://localhost:8787
 ```
 
@@ -123,7 +128,7 @@ docker compose up -d          # 拉取 autumn27/woodpecker 镜像 + postgres
 
 ### 方式三：下载预编译二进制（Releases）
 
-到 [Releases](https://github.com/Autumn-27/woodpecker/releases) 下载对应平台的 zip，解压后得到 `woodpecker` + `start.sh`（Windows 为 `start.bat`）+ `skills/` + `config.example.json`：
+到 [Releases](https://github.com/line2222/woodpecker/releases) 下载对应平台的 zip，解压后得到 `woodpecker` + `start.sh`（Windows 为 `start.bat`）+ `skills/` + `config.example.json`：
 
 ```bash
 cp config.example.json config.json   # 填好 database 连接
