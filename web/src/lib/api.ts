@@ -519,6 +519,61 @@ export const api = {
     ).then((r) => ({ assets: r?.assets ?? [], total: r?.total ?? r?.count ?? 0 })),
   assetCounts: (taskId = "") =>
     get<Record<string, number>>(`/assets/counts${taskId ? `?task_id=${encodeURIComponent(taskId)}` : ""}`),
+  // 未授权识别：kind = endpoint(接口) / page(页面)
+  unauthAssets: (kind: "endpoint" | "page", limit = 50, offset = 0, taskId = "") =>
+    get<{ count: number; total: number; assets: Asset[] }>(
+      `/assets/unauth?kind=${kind}&limit=${limit}&offset=${offset}${taskId ? `&task_id=${encodeURIComponent(taskId)}` : ""}`,
+    ).then((r) => ({ assets: r?.assets ?? [], total: r?.total ?? r?.count ?? 0 })),
+  scanUnauth: (opts: { task_id?: number; ids?: number[]; kind?: "endpoint" | "page"; limit?: number } = {}) =>
+    post<{
+      scanned: number;
+      skipped: number;
+      unauth_endpoint: number;
+      unauth_page: number;
+      unauth_page_suspected: number;
+      errors?: string[];
+    }>("/assets/unauth/scan", opts),
+  // 资产导出：scope=filtered 时应用当前 DSL/类型/未授权筛选；scope=all 导出全部资产。
+  exportAssets: async (opts: {
+    format: "csv" | "json";
+    scope: "all" | "filtered";
+    dsl?: string;
+    type?: string;
+    unauth?: "endpoint" | "page";
+    taskId?: string;
+    companyId?: number;
+  }) => {
+    const p = new URLSearchParams({ format: opts.format, scope: opts.scope });
+    if (opts.scope === "filtered") {
+      if (opts.dsl?.trim()) p.set("dsl", opts.dsl.trim());
+      if (opts.type) p.set("type", opts.type);
+      if (opts.unauth) p.set("unauth", opts.unauth);
+      if (opts.taskId) p.set("task_id", opts.taskId);
+      if (opts.companyId) p.set("company_id", String(opts.companyId));
+    }
+    let blob: Blob;
+    let filename = `assets-export.${opts.format}`;
+    if (MOCK) {
+      blob = new Blob([`（demo）资产导出示例 ${opts.format}`], { type: "text/plain" });
+    } else {
+      const token = getToken();
+      const r = await fetch(`/api/assets/export?${p.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!r.ok) throw new Error(`export: ${r.status}`);
+      blob = await r.blob();
+      const disp = r.headers.get("Content-Disposition") ?? "";
+      filename = disp.match(/filename="?([^"]+)"?/)?.[1] ?? filename;
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
   deleteAssets: (ids: number[]) =>
     http<{ deleted: number }>("/assets", { method: "DELETE", body: JSON.stringify({ ids }) }),
   // task-scoped view of the same endpoint — server-side paginated like `assets`

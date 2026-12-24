@@ -804,6 +804,9 @@ func (s *Server) Handler() http.Handler {
 	// asset system
 	mux.HandleFunc("GET /api/assets", s.listAssets)
 	mux.HandleFunc("GET /api/assets/counts", s.assetCounts)
+	mux.HandleFunc("GET /api/assets/export", s.exportAssets)
+	mux.HandleFunc("GET /api/assets/unauth", s.listUnauthAssets)
+	mux.HandleFunc("POST /api/assets/unauth/scan", s.scanUnauth)
 	mux.HandleFunc("POST /api/assets", s.insertAssets)
 	mux.HandleFunc("DELETE /api/assets", s.deleteAssets)
 

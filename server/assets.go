@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Autumn-27/woodpecker/db"
 )
@@ -401,7 +404,8 @@ func (s *Server) assetCounts(w http.ResponseWriter, r *http.Request) {
 	}
 	var counts map[string]int
 	var err error
-	if taskID, _ := strconv.ParseInt(r.URL.Query().Get("task_id"), 10, 64); taskID > 0 {
+	taskID, _ := strconv.ParseInt(r.URL.Query().Get("task_id"), 10, 64)
+	if taskID > 0 {
 		counts, err = as.CountsByTypeForTask(taskID)
 	} else {
 		counts, err = as.CountsByType()
@@ -409,6 +413,13 @@ func (s *Server) assetCounts(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
+	}
+	// 未授权识别结果按"接口 / 页面"单独计数，供资产页红框处的两个入口展示。
+	if ep, e := as.CountUnauth("endpoint", taskID); e == nil {
+		counts["unauth_endpoint"] = ep
+	}
+	if pg, e := as.CountUnauth("page", taskID); e == nil {
+		counts["unauth_page"] = pg
 	}
 	writeJSON(w, 200, counts)
 }
@@ -547,4 +558,124 @@ func (s *Server) insertAssets(w http.ResponseWriter, r *http.Request) {
 		results = append(results, result{Index: i, ID: id, Type: a.Type})
 	}
 	writeJSON(w, 200, map[string]any{"results": results, "errors": errs})
+}
+
+// =====================================================================
+// GET /api/assets/export — 资产 CSV / JSON 导出
+// =====================================================================
+
+func (s *Server) exportAssets(w http.ResponseWriter, r *http.Request) {
+	as := s.assetStore()
+	if as == nil {
+		writeErr(w, 503, "database unavailable")
+		return
+	}
+	q := r.URL.Query()
+	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
+	if format == "" {
+		format = "csv"
+	}
+	if format != "csv" && format != "json" {
+		writeErr(w, 400, "bad format: "+format)
+		return
+	}
+	f := db.AssetExportFilter{}
+	if q.Get("scope") == "filtered" {
+		f.DSL = q.Get("dsl")
+		f.Type = q.Get("type")
+		f.TaskID, _ = strconv.ParseInt(q.Get("task_id"), 10, 64)
+		f.CompanyID, _ = strconv.ParseInt(q.Get("company_id"), 10, 64)
+		f.UnauthKind = q.Get("unauth")
+	}
+	if f.DSL != "" {
+		if err := db.ValidateDSL(f.DSL); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+	}
+	assets, err := as.ExportAssets(f)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	stamp := time.Now().Format("20060102-150405")
+	filename := "assets-" + stamp + "." + format
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	if format == "json" {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(assets)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	var buf bytes.Buffer
+	buf.WriteString("\xEF\xBB\xBF") // Excel 识别 UTF-8
+	cw := csv.NewWriter(&buf)
+	_ = cw.Write(assetCSVHeader())
+	for _, a := range assets {
+		_ = cw.Write(assetCSVRow(a))
+	}
+	cw.Flush()
+	if err := cw.Error(); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	_, _ = w.Write(buf.Bytes())
+}
+
+func assetCSVHeader() []string {
+	return []string{
+		"id", "type", "company_id", "task_ids", "domain", "root_domain", "ip", "c_segment", "port", "icp",
+		"url", "service_type", "service_name", "status_code", "content_length", "page_title", "method",
+		"bundle_id", "app_name", "category", "app_icp", "record_type", "record_value", "bound_domains",
+		"open_ports", "technologies", "auth", "params", "extra",
+		"unauth_kind", "unauth_confidence", "unauth_status", "unauth_evidence", "last_seen",
+	}
+}
+
+func assetCSVRow(a *db.Asset) []string {
+	jsonCell := func(v any) string {
+		b, _ := json.Marshal(v)
+		return string(b)
+	}
+	joinInts := func(v []int64) string {
+		parts := make([]string, 0, len(v))
+		for _, n := range v {
+			parts = append(parts, strconv.FormatInt(n, 10))
+		}
+		return strings.Join(parts, ",")
+	}
+	optInt := func(v *int) string {
+		if v == nil {
+			return ""
+		}
+		return strconv.Itoa(*v)
+	}
+	optInt64 := func(v *int64) string {
+		if v == nil {
+			return ""
+		}
+		return strconv.FormatInt(*v, 10)
+	}
+	unauth := map[string]any{}
+	if m, ok := a.Extra["unauth"].(map[string]any); ok {
+		unauth = m
+	}
+	cell := func(k string) string {
+		v, ok := unauth[k]
+		if !ok || v == nil {
+			return ""
+		}
+		return fmt.Sprint(v)
+	}
+	return []string{
+		strconv.FormatInt(a.ID, 10), a.Type, optInt64(a.CompanyID), joinInts(a.TaskIDs),
+		a.Domain, a.RootDomain, a.IP, a.CSegment, optInt(a.Port), a.ICP,
+		a.URL, a.ServiceType, a.ServiceName, optInt(a.StatusCode), optInt64(a.ContentLength), a.PageTitle, a.Method,
+		a.BundleID, a.AppName, a.Category, a.AppICP, a.RecordType, jsonCell(a.RecordValue), jsonCell(a.BoundDomains),
+		jsonCell(a.OpenPorts), jsonCell(a.Technologies), jsonCell(a.Auth), jsonCell(a.Params), jsonCell(a.Extra),
+		cell("kind"), cell("confidence"), cell("status_code"), cell("evidence"), a.LastSeen,
+	}
 }

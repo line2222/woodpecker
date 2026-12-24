@@ -1447,6 +1447,163 @@ func scanAssets(rows *sql.Rows) ([]*Asset, error) {
 	return out, rows.Err()
 }
 
+// UnauthCandidate is one HTTP asset eligible for unauthorized-access detection.
+type UnauthCandidate struct {
+	ID        int64
+	Type      string
+	URL       string
+	Method    string
+	PageTitle string
+}
+
+// UnauthCandidates returns HTTP service pages and API endpoints that carry a URL.
+// taskID > 0 scopes the result to that task; ids restricts to specific assets.
+func (s *AssetStore) UnauthCandidates(taskID int64, ids []int64, limit int) ([]*UnauthCandidate, error) {
+	if limit <= 0 {
+		limit = 300
+	}
+	q := `SELECT id, type, COALESCE(url,''), COALESCE(method,''), COALESCE(page_title,'')
+FROM assets
+WHERE COALESCE(url,'') <> ''
+  AND (type = 'endpoint' OR (type = 'service' AND service_type = 'http'))`
+	args := []any{}
+	if taskID > 0 {
+		args = append(args, taskID)
+		q += fmt.Sprintf(` AND $%d = ANY(task_ids)`, len(args))
+	}
+	if len(ids) > 0 {
+		args = append(args, ids)
+		q += fmt.Sprintf(` AND id = ANY($%d)`, len(args))
+	}
+	args = append(args, limit)
+	q += fmt.Sprintf(` ORDER BY last_seen DESC, id DESC LIMIT $%d`, len(args))
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*UnauthCandidate
+	for rows.Next() {
+		c := &UnauthCandidate{}
+		if err := rows.Scan(&c.ID, &c.Type, &c.URL, &c.Method, &c.PageTitle); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// SetUnauthResult stores an unauthorized-access classification under extra.unauth.
+func (s *AssetStore) SetUnauthResult(id int64, payload map[string]any) error {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE assets
+SET extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object('unauth', $2::jsonb), updated_at = now()
+WHERE id = $1`, id, string(raw))
+	return err
+}
+
+// ClearUnauthResult removes a previously stored unauthorized-access classification.
+func (s *AssetStore) ClearUnauthResult(id int64) error {
+	_, err := s.db.Exec(`UPDATE assets SET extra = COALESCE(extra, '{}'::jsonb) - 'unauth', updated_at = now() WHERE id = $1`, id)
+	return err
+}
+
+// unauthWhere builds the shared WHERE clause for unauthorized asset views.
+func unauthWhere(kind string, taskID int64, args *[]any) string {
+	where := ` type = 'service' AND service_type = 'http' AND extra->'unauth'->>'kind' = 'page'`
+	if kind == "endpoint" {
+		where = ` type = 'endpoint' AND extra->'unauth'->>'kind' = 'endpoint'`
+	}
+	if taskID > 0 {
+		*args = append(*args, taskID)
+		where += fmt.Sprintf(` AND $%d = ANY(task_ids)`, len(*args))
+	}
+	return where
+}
+
+// CountUnauth returns the number of unauthorized endpoints or pages.
+func (s *AssetStore) CountUnauth(kind string, taskID int64) (int, error) {
+	args := []any{}
+	where := unauthWhere(kind, taskID, &args)
+	var n int
+	err := s.db.QueryRow(`SELECT count(*) FROM assets WHERE `+where, args...).Scan(&n)
+	return n, err
+}
+
+// QueryUnauth returns unauthorized endpoints or pages, newest first.
+func (s *AssetStore) QueryUnauth(kind string, taskID int64, limit, offset int) ([]*Asset, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	args := []any{}
+	where := unauthWhere(kind, taskID, &args)
+	args = append(args, limit, offset)
+	q := assetSelectCols + ` WHERE ` + where +
+		fmt.Sprintf(` ORDER BY last_seen DESC, id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanAssets(rows)
+}
+
+// AssetExportFilter selects assets for CSV/JSON export.
+type AssetExportFilter struct {
+	DSL        string
+	Type       string
+	TaskID     int64
+	CompanyID  int64
+	UnauthKind string // endpoint / page / 空=不限
+}
+
+// ExportAssets returns every matching asset (no pagination) for download/export.
+func (s *AssetStore) ExportAssets(f AssetExportFilter) ([]*Asset, error) {
+	where := "1=1"
+	args := []any{}
+	if strings.TrimSpace(f.DSL) != "" {
+		node, err := ParseDSL(f.DSL)
+		if err != nil {
+			return nil, err
+		}
+		w, dslArgs, err := buildDSLWhere(node)
+		if err != nil {
+			return nil, err
+		}
+		where = w
+		args = append(args, dslArgs...)
+	}
+	if f.Type != "" {
+		args = append(args, f.Type)
+		where += fmt.Sprintf(` AND type = $%d`, len(args))
+	}
+	if f.TaskID > 0 {
+		args = append(args, f.TaskID)
+		where += fmt.Sprintf(` AND $%d = ANY(task_ids)`, len(args))
+	}
+	if f.CompanyID > 0 {
+		args = append(args, f.CompanyID)
+		where += fmt.Sprintf(` AND company_id = $%d`, len(args))
+	}
+	if k := strings.TrimSpace(f.UnauthKind); k == "endpoint" || k == "page" {
+		args = append(args, k)
+		where += fmt.Sprintf(` AND extra->'unauth'->>'kind' = $%d`, len(args))
+	}
+	q := assetSelectCols + ` WHERE ` + where + ` ORDER BY type, last_seen DESC, id DESC`
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanAssets(rows)
+}
+
 // HostsForTask returns distinct host identifiers (domain/root_domain/ip) of assets
 // associated with taskID — used to scope recorded traffic to a task.
 func (s *AssetStore) HostsForTask(taskID int64) ([]string, error) {

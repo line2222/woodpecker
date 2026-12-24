@@ -6,6 +6,8 @@ import {
   BuildingIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  DownloadIcon,
+  FileWarningIcon,
   GlobeIcon,
   KeyRoundIcon,
   LayoutTemplateIcon,
@@ -13,6 +15,8 @@ import {
   type LucideIcon,
   NetworkIcon,
   RefreshCwIcon,
+  ScanSearchIcon,
+  ShieldAlertIcon,
   SmartphoneIcon,
   Trash2Icon,
 } from "lucide-react";
@@ -107,6 +111,36 @@ const TABS: { key: string; label: string; icon: LucideIcon }[] = [
   { key: "endpoint", label: "接口", icon: LinkIcon },
 ];
 
+const UNAUTH_TABS: { key: "unauth_endpoint" | "unauth_page"; label: string; icon: LucideIcon }[] = [
+  { key: "unauth_endpoint", label: "未授权接口", icon: ShieldAlertIcon },
+  { key: "unauth_page", label: "未授权页面", icon: FileWarningIcon },
+];
+
+const UNAUTH_KIND: Record<string, "endpoint" | "page"> = {
+  unauth_endpoint: "endpoint",
+  unauth_page: "page",
+};
+
+type UnauthMeta = {
+  status?: number;
+  contentType?: string;
+  evidence?: string;
+  checkedAt?: string;
+  confidence?: string;
+};
+
+function unauthMeta(a: Asset): UnauthMeta {
+  const raw = (a.extra as { unauth?: Record<string, unknown> } | undefined)?.unauth;
+  if (!raw) return {};
+  return {
+    status: typeof raw.status_code === "number" ? raw.status_code : undefined,
+    contentType: typeof raw.content_type === "string" ? raw.content_type : undefined,
+    evidence: typeof raw.evidence === "string" ? raw.evidence : undefined,
+    checkedAt: typeof raw.checked_at === "string" ? raw.checked_at : undefined,
+    confidence: typeof raw.confidence === "string" ? raw.confidence : undefined,
+  };
+}
+
 export default function AssetsPage() {
   const [rows, setRows] = React.useState<Asset[]>([]);
   const [total, setTotal] = React.useState(0);
@@ -122,6 +156,14 @@ export default function AssetsPage() {
   const [refreshKey, setRefreshKey] = React.useState(0);
   const assetsRequestRef = React.useRef(0);
   const [rowsTab, setRowsTab] = React.useState("");
+  // 未授权识别：扫描弹窗与执行状态。
+  const [scanOpen, setScanOpen] = React.useState(false);
+  const [scanning, setScanning] = React.useState(false);
+  // 资产导出：范围 / 格式 / 执行状态。
+  const [exportOpen, setExportOpen] = React.useState(false);
+  const [exportScope, setExportScope] = React.useState<"all" | "filtered">("all");
+  const [exportFormat, setExportFormat] = React.useState<"csv" | "json">("csv");
+  const [exporting, setExporting] = React.useState(false);
 
   // asset selection & delete
   const [selected, setSelected] = React.useState<Set<number>>(new Set());
@@ -243,6 +285,57 @@ export default function AssetsPage() {
   React.useEffect(() => setPage(0), [tab, size, query]);
 
   const dslMode = query.trim() !== "";
+  const unauthKind = UNAUTH_KIND[tab];
+
+  const runUnauthScan = async () => {
+    setScanning(true);
+    try {
+      const r = await api.scanUnauth({ limit: 300 });
+      const extra = r.skipped ? `，跳过 ${r.skipped} 条写方法` : "";
+      const suspected = r.unauth_page_suspected ? `（其中疑似 ${r.unauth_page_suspected}）` : "";
+      toast.success(
+        `识别完成：扫描 ${r.scanned} 条，未授权接口 ${r.unauth_endpoint} 个、未授权页面 ${r.unauth_page} 个${suspected}${extra}`,
+      );
+      setScanOpen(false);
+      refresh();
+    } catch (e) {
+      toast.error(`识别失败：${String((e as Error)?.message ?? e)}`);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const runExport = async () => {
+    setExporting(true);
+    try {
+      const currentType = tab !== "company" && !UNAUTH_KIND[tab] ? tab : "";
+      await api.exportAssets({
+        format: exportFormat,
+        scope: exportScope,
+        dsl: exportScope === "filtered" ? query : undefined,
+        type: exportScope === "filtered" ? currentType : undefined,
+        unauth: exportScope === "filtered" ? UNAUTH_KIND[tab] : undefined,
+      });
+      toast.success("资产导出已开始下载");
+      setExportOpen(false);
+    } catch (e) {
+      toast.error(`导出失败：${String((e as Error)?.message ?? e)}`);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  let exportHint = "导出全部资产（所有类型）。";
+  if (exportScope === "filtered") {
+    if (tab === "company") {
+      exportHint = "企业页本身没有资产筛选条件，将导出全部资产。";
+    } else if (query.trim()) {
+      exportHint = `导出当前搜索条件下的资产：${query.trim()}`;
+    } else {
+      const label = [...TABS, ...UNAUTH_TABS].find((t) => t.key === tab)?.label ?? tab;
+      exportHint = `导出当前「${label}」视图的资产。`;
+    }
+  }
 
   // Server-side paginated page loader for the active data tab (company tab excluded).
   // biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey is an explicit manual-reload trigger.
@@ -254,7 +347,14 @@ export default function AssetsPage() {
     const offset = page * size;
     const run = async () => {
       try {
-        const r = dsl ? await api.searchAssets(dsl, tab, size, offset) : await api.assets(tab, size, offset);
+        let r: { assets: Asset[]; total: number };
+        if (unauthKind) {
+          r = await api.unauthAssets(unauthKind, size, offset);
+        } else if (dsl) {
+          r = await api.searchAssets(dsl, tab, size, offset);
+        } else {
+          r = await api.assets(tab, size, offset);
+        }
         if (assetsRequestRef.current !== request) return;
         setRows(r.assets);
         setRowsTab(tab);
@@ -295,7 +395,9 @@ export default function AssetsPage() {
   const companyName = (id?: number) => (id ? (companyById.get(id) ?? "") : "");
 
   const tabCounts: Record<string, number> = { ...counts, company: companies.length };
-  const totalAssets = Object.values(counts).reduce((a, b) => a + b, 0);
+  const totalAssets = Object.entries(counts)
+    .filter(([key]) => !key.startsWith("unauth_"))
+    .reduce((a, [, b]) => a + b, 0);
 
   // rows are already the current server-side page.
   const tabData = (type: string): Asset[] => (rowsTab === type ? rows : []);
@@ -330,13 +432,16 @@ export default function AssetsPage() {
           <Button variant="outline" size="sm" onClick={refresh} disabled={loading}>
             <RefreshCwIcon className={cn("size-4", loading && "animate-spin")} /> 刷新
           </Button>
+          <Button variant="outline" size="sm" onClick={() => setExportOpen(true)}>
+            <DownloadIcon className="size-4" /> 导出
+          </Button>
           <CompanyDialog onSaved={refresh} />
         </div>
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col gap-4">
-        <div className="overflow-x-auto overflow-y-hidden">
-          <TabsList variant="default">
+        <div className="flex items-center gap-3 overflow-x-auto overflow-y-hidden">
+          <TabsList variant="default" className="shrink-0">
             {TABS.map((t) => (
               <TabsTrigger key={t.key} value={t.key}>
                 <t.icon className="size-3.5" />
@@ -345,6 +450,38 @@ export default function AssetsPage() {
               </TabsTrigger>
             ))}
           </TabsList>
+          {/* 未授权识别入口：紧跟在「接口」后面，与标签栏同一行对齐。 */}
+          <div className="flex shrink-0 items-center gap-1.5 border-l border-border pl-2">
+            {UNAUTH_TABS.map((u) => (
+              <button
+                key={u.key}
+                type="button"
+                onClick={() => setTab(u.key)}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1 rounded-full border px-2.5 text-xs transition-colors",
+                  tab === u.key
+                    ? "border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300"
+                    : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+                title={`${u.label}：未登录状态下可访问的${u.key === "unauth_endpoint" ? "接口" : "页面"}`}
+              >
+                <u.icon className="size-3.5" />
+                {u.label}
+                <span className="font-semibold tabular-nums">{tabCounts[u.key] ?? 0}</span>
+              </button>
+            ))}
+            <Button
+              variant="outline"
+              size="icon"
+              className="size-7"
+              onClick={() => setScanOpen(true)}
+              disabled={scanning}
+              title="识别未授权接口与页面"
+              aria-label="识别未授权接口与页面"
+            >
+              <ScanSearchIcon className={cn("size-3.5", scanning && "animate-spin")} />
+            </Button>
+          </div>
         </div>
 
         {/* 企业 */}
@@ -732,7 +869,209 @@ export default function AssetsPage() {
             ))}
           </AssetCard>
         </TabsContent>
+
+        {/* 未授权接口 */}
+        <TabsContent value="unauth_endpoint" className="mt-0 flex min-h-0 flex-1 flex-col gap-2">
+          <AssetCard
+            cols={["", "方法", "完整地址", "识别证据", "状态", ""]}
+            loaded={loaded}
+            total={total}
+            page={page}
+            size={size}
+            onSize={setSize}
+            onPage={setPage}
+            rows={currentRows}
+            selected={selected}
+            onToggleAll={(ids) => toggleSelectAll(ids)}
+          >
+            {slice(tabData("unauth_endpoint")).map((a) => {
+              const meta = unauthMeta(a);
+              return (
+                <TableRow key={a.id} className={selected.has(a.id) ? "bg-muted/40" : undefined}>
+                  <TableCell className="w-8 pr-0">
+                    <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggleSelect(a.id)} />
+                  </TableCell>
+                  <TableCell className="w-16">
+                    <MethodBadge method={a.method || "GET"} />
+                  </TableCell>
+                  <TableCell className="max-w-sm truncate font-mono text-xs" title={a.url}>
+                    {a.url || "—"}
+                  </TableCell>
+                  <TableCell
+                    className="max-w-sm truncate font-mono text-[11px] text-muted-foreground"
+                    title={meta.evidence}
+                  >
+                    {meta.evidence || "—"}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">
+                    <span className="text-emerald-600">{meta.status ?? a.status_code ?? "—"}</span>
+                  </TableCell>
+                  <TableCell className="w-8 pl-0">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 text-muted-foreground hover:text-destructive"
+                      onClick={() => openDelete([a.id])}
+                      aria-label={`删除资产 ${a.url || a.id}`}
+                    >
+                      <Trash2Icon className="size-3.5" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </AssetCard>
+        </TabsContent>
+
+        {/* 未授权页面 */}
+        <TabsContent value="unauth_page" className="mt-0 flex min-h-0 flex-1 flex-col gap-2">
+          <AssetCard
+            cols={["", "页面地址", "标题", "判定", "识别证据", "状态", ""]}
+            loaded={loaded}
+            total={total}
+            page={page}
+            size={size}
+            onSize={setSize}
+            onPage={setPage}
+            rows={currentRows}
+            selected={selected}
+            onToggleAll={(ids) => toggleSelectAll(ids)}
+          >
+            {slice(tabData("unauth_page")).map((a) => {
+              const meta = unauthMeta(a);
+              return (
+                <TableRow key={a.id} className={selected.has(a.id) ? "bg-muted/40" : undefined}>
+                  <TableCell className="w-8 pr-0">
+                    <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggleSelect(a.id)} />
+                  </TableCell>
+                  <TableCell className="max-w-sm truncate font-mono text-xs" title={a.url}>
+                    {a.url || "—"}
+                  </TableCell>
+                  <TableCell className="max-w-xs truncate text-xs" title={a.page_title}>
+                    {a.page_title || "—"}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {meta.confidence === "suspected" ? (
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                        疑似
+                      </span>
+                    ) : (
+                      <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-950 dark:text-red-300">
+                        确认
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell
+                    className="max-w-sm truncate text-[11px] text-muted-foreground"
+                    title={meta.evidence}
+                  >
+                    {meta.evidence || "—"}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">
+                    <span className="text-emerald-600">{meta.status ?? a.status_code ?? "—"}</span>
+                  </TableCell>
+                  <TableCell className="w-8 pl-0">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="size-7 text-muted-foreground hover:text-destructive"
+                      onClick={() => openDelete([a.id])}
+                      aria-label={`删除资产 ${a.url || a.id}`}
+                    >
+                      <Trash2Icon className="size-3.5" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </AssetCard>
+        </TabsContent>
       </Tabs>
+
+      {/* 资产导出 */}
+      <Dialog open={exportOpen} onOpenChange={(open) => !exporting && setExportOpen(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>导出资产</DialogTitle>
+            <DialogDescription>
+              CSV 包含全部资产类型字段、未授权识别结果与最近更新时间，可直接用 Excel 打开；JSON 为完整资产数组。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div className="grid gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">导出范围</span>
+              <Select value={exportScope} onValueChange={(v) => setExportScope(v as "all" | "filtered")}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="all">全部资产（所有类型）</SelectItem>
+                    <SelectItem value="filtered">当前筛选</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">文件格式</span>
+              <Select value={exportFormat} onValueChange={(v) => setExportFormat(v as "csv" | "json")}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="csv">CSV（Excel 可直接打开）</SelectItem>
+                    <SelectItem value="json">JSON（完整字段）</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+            <p className="text-xs text-muted-foreground">{exportHint}</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExportOpen(false)} disabled={exporting}>
+              取消
+            </Button>
+            <Button onClick={() => void runExport()} disabled={exporting}>
+              <DownloadIcon className="size-4" />
+              {exporting ? "导出中…" : "开始导出"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 未授权识别确认 */}
+      <AlertDialog open={scanOpen} onOpenChange={setScanOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>识别未授权接口与页面</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm">
+                <p>
+                  将对已登记的 HTTP 接口和页面各发一次<strong>不带 Cookie / Authorization</strong>的只读请求（仅 GET /
+                  HEAD），根据响应判断是否存在未登录即可访问的情况。
+                </p>
+                <p className="text-muted-foreground">
+                  候选：{counts.endpoint ?? 0} 个接口、{counts.service ?? 0} 个服务页面；单次最多扫描 300 条。
+                  POST / PUT / PATCH / DELETE 等写方法会跳过，避免改变线上数据。
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={scanning}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void runUnauthScan();
+              }}
+              disabled={scanning}
+            >
+              {scanning ? "识别中…" : "开始识别"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
