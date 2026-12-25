@@ -13,10 +13,10 @@ import (
 
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/line2222/woodpecker/agent"
 	"github.com/line2222/woodpecker/db"
 	"github.com/line2222/woodpecker/intercept"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // isFKViolation reports whether err is a Postgres foreign-key violation (SQLSTATE
@@ -883,6 +883,17 @@ func (e *Engine) plannerLoop(ctx context.Context, t *Task) {
 		case err != nil && ectx.Err() == nil:
 			log.Printf("[planner] task %s 规划出错: %v", t.ID, err)
 		case met:
+			// Defense in depth: a continuous-mining task ("持续挖掘…") must never be
+			// closed by a single finding / boolean goal-met signal. The planner's
+			// prove_goal/goal_met tools already refuse, but keep the terminal gate
+			// here too so an old DB prompt or a manually-bound goal_met tool cannot
+			// end the task prematurely.
+			if agent.TaskIsContinuousGoal(t.Goal, t.Store) {
+				log.Printf("[planner] task %s 持续挖掘型目标，忽略 GoalMet 判定，任务继续运行: %s", t.ID, reason)
+				e.emitActivity(t, db.Activity{Worker: "system", Kind: "text",
+					Summary: "持续挖掘型目标：单条 finding 只算进展，不作为任务完成信号，继续探索"})
+				break
+			}
 			log.Printf("[planner] task %s 判定目标达成: %s", t.ID, reason)
 			// 所有目标达成 → 持久化任务状态为 done（前端 DTO 会优先展示该终态）。
 			if err := e.m.SetTaskStatus(t.ID, "done"); err != nil {
