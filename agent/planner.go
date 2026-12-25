@@ -338,8 +338,28 @@ const plannerDefaultTmpl = `你是一个网络安全平台授权渗透测试系�
 
 不重复、不硬凑；但目标未达成、又有未覆盖且更深的打法时，该派就派。简洁、聚焦、高效。`
 
+// continuousGoalNotice is a code-owned tail appended to the planner system
+// prompt for open-ended / continuous mining tasks. Kept in code (not in the
+// DB-editable planner body) so it also applies to released databases and
+// cannot be edited away. Its job is to override the regular "prove the last
+// goal → task ends" instruction for tasks like "持续挖掘…".
+const continuousGoalNotice = `
+
+【持续挖掘型任务 · 硬规则（覆盖上文任何判目标/收尾指令）】
+本任务目标是开放式的「持续挖掘」目标，不是布尔型一次性目标：出现一条或几条可核验 finding、甚至某一阶段覆盖完成，都只代表取得进展，【不代表目标达成】。
+- 禁止调用 prove_goal / goal_met 宣告任务完成；系统也会拒绝把持续型目标标 met。
+- 每次被唤醒都要基于最新事实/发现继续推进：优先把已发现的高价值入口往深打穿，再补未覆盖的资产/接口/打法，产出与 open/running/recent_done 意图互不重复的新意图。
+- 目标保持 open；任务只会因用户暂停/停止或任务超时而结束。`
+
 func plannerSystem(goal, dataDir, workDir string) string {
+	return plannerSystemWithMode(goal, dataDir, workDir, IsContinuousGoal(goal))
+}
+
+func plannerSystemWithMode(goal, dataDir, workDir string, continuous bool) string {
 	body := renderSystem("planner", plannerDefaultTmpl, PlannerVars{Goal: goal, DataDir: dataDir, Now: nowStr()})
+	if continuous {
+		body += continuousGoalNotice
+	}
 	return body + artifactSpec(workDir)
 }
 
@@ -357,11 +377,13 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 	// compaction. Synchronous part is cheap (a few queries); the LLM compaction
 	// runs in a detached goroutine so it never adds latency to this round.
 	p.compactor.OnPlannerRound(ctx, ts)
+	continuous := TaskIsContinuousGoal(goal, ts)
 	tsx := NewToolSet(ts, "planner")
 	if as != nil {
 		tsx.SetAssetStore(as, as.Companies())
 	}
 	tsx.SetTaskID(taskID)
+	tsx.SetContinuousGoal(continuous)
 	tsx.SetCoverageEnabled(as == nil || as.CoverageEnabled(taskID))
 	tsx.killWork = p.killWork   // enable kill_work tool (nil = unavailable)
 	tsx.steerWork = p.steerWork // enable steer_work tool (nil = unavailable)
@@ -388,7 +410,7 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 	// 本任务的工作目录 <workDir>/tasks/<taskID>，先建好。
 	taskDir := ensureRunDir(p.workDir, taskID, 0)
 	ctx = intercept.WithReviewContext(ctx, taskDir, intercept.ReviewBackground{})
-	sysBody := plannerSystem(goal, p.workDir, taskDir)
+	sysBody := plannerSystemWithMode(goal, p.workDir, taskDir, continuous)
 	if p.wantConstraints() {
 		sysBody += constraintBlock(ts) // 操作约束(若有)注入系统提示,框定探索边界
 	}
@@ -453,10 +475,14 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 		// 心跳/无变动唤醒时,若全图已无任何 open 或 running 意图 → 探索已停摆(没 worker 在跑、
 		// 也没排队方向)。明确告知 planner 并强制其本轮补出新方向,别只复查在跑意图后空转一轮。
 		if active, err := ts.HasActiveIntent(); err == nil && !active {
-			lead = "本轮是**定时巡检（心跳到点）**的唤醒,且当前**已没有任何 open 或 running 的意图**——没有 worker 在跑、也没有排队中的方向,探索已停摆。你**必须**在本轮产出一个或多个向目标推进、且与图中既有意图**互不重复**的新意图(不得产出 0 意图);先据下面的态势判定目标是否已达成,未达成则立即补方向："
+			lead = "本轮是**定时巡检（心跳到点）**的唤醒,且当前**已没有任何 open 或 running 的意图**——没有 worker 在跑、也没有排队中的方向,探索已停摆。你**必须**在本轮产出一个或多个向目标推进、且与图中既有意图**互不重复**的新意图(不得产出 0 意图);立即补方向："
 		}
 	}
-	input := lead + situational + "\n\n据上面的态势，判定目标。目标已【真正达成】（已拿到目标成果/已确认目标漏洞）时用 prove_goal 逐个标记。**硬底线：只要目标尚未达成、且当前没有任何 open 或 running 意图（frontier_open=0 且 running_intents 为空），本轮就必须产出至少一个向目标推进的意图——此时没有在跑的 work 可等、也没有在排队的方向，产出 0 意图=任务停摆。仅当已有 open/running 意图在推进、或目标已达成时，本轮才可以不产出新意图。**" +
+	judgeRule := "据上面的态势，判定目标。目标已【真正达成】（已拿到目标成果/已确认目标漏洞）时用 prove_goal 逐个标记。**硬底线：只要目标尚未达成、且当前没有任何 open 或 running 意图（frontier_open=0 且 running_intents 为空），本轮就必须产出至少一个向目标推进的意图——此时没有在跑的 work 可等、也没有在排队的方向，产出 0 意图=任务停摆。仅当已有 open/running 意图在推进、或目标已达成时，本轮才可以不产出新意图。**"
+	if continuous {
+		judgeRule = "据上面的态势继续推进。本任务是【持续挖掘型目标】：单条 finding 只算进展，【不要】调用 prove_goal / goal_met 收官；目标始终保持 open。**硬底线：当前没有任何 open 或 running 意图（frontier_open=0 且 running_intents 为空）时，本轮必须产出至少一个与既有意图不重复的新方向（优先深挖已发现的高价值入口，再补未覆盖面）；有 open/running 意图在推进时可在等它们产出。**"
+	}
+	input := lead + situational + "\n\n" + judgeRule +
 		renderPlannerTodos(opts.Todos.List())
 	// MaxDuration 现在会在墙钟到点打断在跑工具并就地进收尾(在活 ctx 上),单轮卡死不再
 	// 绕过收尾,无需外部硬 ctx 兜底。ctx 只承载 pause / kill / shutdown。
