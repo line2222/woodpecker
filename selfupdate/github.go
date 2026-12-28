@@ -3,6 +3,7 @@ package selfupdate
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,10 +13,26 @@ import (
 
 // Repo 是发布源。写死而不是做成配置项：更新源可配等于给任何能改配置的人一条
 // 远程代码执行通道，对一个渗透测试平台来说这个口子开不得。
-const Repo = "Autumn-27/woodpecker"
+const Repo = "line2222/woodpecker"
 
 // latestURL 是 GitHub 的"最新正式版"接口。它会自动跳过 prerelease 和 draft。
 const latestURL = "https://api.github.com/repos/" + Repo + "/releases/latest"
+
+// commitURL 是 GitHub 的 main 分支最新提交接口。仓库尚未发布任何 Release 时，
+// 更新检查退化为提示「main 有最新提交」，不提供一键下载。
+const commitURL = "https://api.github.com/repos/" + Repo + "/commits/main"
+
+// ErrNoRelease 用于区分「仓库还没有发布过正式 Release」和真正的网络/限流错误。
+var ErrNoRelease = errors.New("尚未发布任何正式版本")
+
+// NoReleaseError 是 404 latest release 的具体错误，便于上层按 errors.Is 判断。
+type NoReleaseError struct{ Repo string }
+
+func (e *NoReleaseError) Error() string {
+	return fmt.Sprintf("仓库 %s 尚未发布任何正式版本", e.Repo)
+}
+
+func (e *NoReleaseError) Is(target error) bool { return target == ErrNoRelease }
 
 // allowedHosts 限定升级链路能访问的域名。配合下面的 checkRedirect，
 // 任何一跳被重定向到名单外的主机都会直接失败——这是防止 DNS 污染 / 中间人
@@ -107,7 +124,7 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 		// 未认证的 GitHub API 是每 IP 每小时 60 次，共用出口 IP 时很容易撞上。
 		return nil, fmt.Errorf("GitHub 接口限流（每小时 60 次），请稍后再试")
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, fmt.Errorf("仓库 %s 尚未发布任何正式版本", Repo)
+		return nil, &NoReleaseError{Repo: Repo}
 	case resp.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("GitHub 返回 %d", resp.StatusCode)
 	}
@@ -136,4 +153,60 @@ func (r *Release) FindAsset(name string) (Asset, bool) {
 		}
 	}
 	return Asset{}, false
+}
+
+// Commit 是 main 分支最新提交的摘要（无 Release 时的只读回退展示）。
+type Commit struct {
+	SHA     string    `json:"sha"`
+	Message string    `json:"message"`
+	Date    time.Time `json:"date"`
+	HTMLURL string    `json:"html_url"`
+}
+
+// FetchLatestCommit 查询 main 分支最新一次提交。仓库没有 Release 时用它在
+// 版本更新卡片里提示最新提交（不下载、不自动更新）。
+func FetchLatestCommit(ctx context.Context, c *http.Client) (*Commit, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, commitURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkURL(req.URL); err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "woodpecker-selfupdate")
+
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("访问 GitHub 失败（可在系统设置里配置全局代理）: %w", err)
+	}
+	defer resp.Body.Close()
+
+	switch {
+	case resp.StatusCode == http.StatusForbidden, resp.StatusCode == http.StatusTooManyRequests:
+		return nil, fmt.Errorf("GitHub 接口限流（每小时 60 次），请稍后再试")
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, fmt.Errorf("仓库 %s 的 main 分支不存在", Repo)
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("GitHub 返回 %d", resp.StatusCode)
+	}
+
+	var raw struct {
+		SHA     string `json:"sha"`
+		HTMLURL string `json:"html_url"`
+		Commit  struct {
+			Message string `json:"message"`
+			Author  struct {
+				Date time.Time `json:"date"`
+			} `json:"author"`
+		} `json:"commit"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("解析最新提交失败: %w", err)
+	}
+	msg := strings.TrimSpace(raw.Commit.Message)
+	if i := strings.IndexByte(msg, '\n'); i >= 0 {
+		msg = strings.TrimSpace(msg[:i])
+	}
+	return &Commit{SHA: raw.SHA, Message: msg, Date: raw.Commit.Author.Date, HTMLURL: raw.HTMLURL}, nil
 }

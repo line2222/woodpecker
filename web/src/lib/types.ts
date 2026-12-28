@@ -1520,6 +1520,15 @@ export interface UpdateCheck {
   comparable?: boolean;
   /** comparable 为 false 时的说明。 */
   reason?: string;
+  /** 仓库尚未发布正式 Release 时走 main 分支最新提交回退（不提供一键更新）。 */
+  no_release?: boolean;
+  notice?: string;
+  latest_commit?: string;
+  latest_commit_short?: string;
+  commit_message?: string;
+  commit_url?: string;
+  commit_date?: string;
+  commit_error?: string;
 }
 
 /** /api/update/stream 推送的一条更新进度。 */

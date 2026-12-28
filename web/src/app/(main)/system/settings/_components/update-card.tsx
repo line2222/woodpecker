@@ -242,6 +242,37 @@ export function UpdateCard() {
           </p>
         )}
 
+        {info?.no_release && (
+          <p className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-400">
+            <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              {info.notice}
+              {info.latest_commit_short && (
+                <>
+                  <br />
+                  最新提交：
+                  <a
+                    href={info.commit_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-mono underline underline-offset-4 hover:opacity-80"
+                  >
+                    {info.latest_commit_short}
+                  </a>
+                  {info.commit_message ? ` ${info.commit_message}` : ""}
+                  {info.commit_date ? `（${new Date(info.commit_date).toLocaleString()}）` : ""}
+                </>
+              )}
+              {info.commit_error && (
+                <>
+                  <br />
+                  获取 main 最新提交失败：{info.commit_error}
+                </>
+              )}
+            </span>
+          </p>
+        )}
+
         {info && !info.comparable && info.reason && <p className="text-xs text-muted-foreground">{info.reason}</p>}
 
         {info?.has_update && info.asset_available === false && (

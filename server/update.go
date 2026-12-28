@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -108,6 +109,53 @@ func (c *releaseCache) get(ctx context.Context, client *http.Client, force bool)
 	}
 	c.rel, c.err, c.at = rel, err, time.Now()
 	return rel, err
+}
+
+// commitCache 缓存 main 分支最新提交查询（无 Release 回退用），缓存语义与
+// releaseCache 一致，避免每次页面加载都消耗未认证 GitHub 配额。
+type commitCache struct {
+	mu    sync.Mutex
+	cm    *selfupdate.Commit
+	err   error
+	at    time.Time
+	fetch func(context.Context, *http.Client) (*selfupdate.Commit, error)
+}
+
+var commitRelCache = &commitCache{}
+
+func (c *commitCache) get(ctx context.Context, client *http.Client, force bool) (*selfupdate.Commit, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !force {
+		ttl := releaseTTL
+		if c.err != nil {
+			ttl = releaseErrTTL
+		}
+		if !c.at.IsZero() && time.Since(c.at) < ttl {
+			return c.cm, c.err
+		}
+	}
+	fetch := c.fetch
+	if fetch == nil {
+		fetch = selfupdate.FetchLatestCommit
+	}
+	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
+	defer cancel()
+	cm, err := fetch(ctx, client)
+	if err != nil && ctx.Err() != nil && errors.Is(ctx.Err(), context.Canceled) {
+		return c.cm, err
+	}
+	c.cm, c.err, c.at = cm, err, time.Now()
+	return cm, err
+}
+
+// shortSHA 返回 7 位短提交号供界面展示。
+func shortSHA(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) > 7 {
+		return s[:7]
+	}
+	return s
 }
 
 // updateProgress 是推给前端的一条进度。
@@ -230,6 +278,26 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 	client := selfupdate.NewClient(s.m.GlobalProxy())
 	rel, err := relCache.get(r.Context(), client, force)
 	if err != nil {
+		// 仓库尚未发布任何正式 Release：不是网络错误，改为展示 main 分支
+		// 最新提交并提供跳转；禁用一键更新（没有可下载的发布包）。
+		if errors.Is(err, selfupdate.ErrNoRelease) {
+			out["no_release"] = true
+			out["release_available"] = false
+			out["notice"] = fmt.Sprintf("仓库 %s 尚未发布正式 Release，无法一键更新；已改为检查 main 分支最新提交。", selfupdate.Repo)
+			if cm, cerr := commitRelCache.get(r.Context(), client, force); cerr == nil && cm != nil {
+				out["latest_commit"] = cm.SHA
+				out["latest_commit_short"] = shortSHA(cm.SHA)
+				out["commit_message"] = cm.Message
+				out["commit_url"] = cm.HTMLURL
+				if !cm.Date.IsZero() {
+					out["commit_date"] = cm.Date.Format(time.RFC3339)
+				}
+			} else if cerr != nil {
+				out["commit_error"] = cerr.Error()
+			}
+			writeJSON(w, 200, out)
+			return
+		}
 		out["error"] = err.Error()
 		writeJSON(w, 200, out)
 		return

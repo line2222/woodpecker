@@ -2,7 +2,15 @@
 
 本项目的重要变更记录在此文件中，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [0.3.16] - 2026-12-28
+
+### 版本与更新
+
+#### 新增的功能
+
+- **更新源改为 `line2222/woodpecker`**：版本检查与发布包下载统一指向本仓库。
+- **未发布 Release 时的回退检查**：仓库尚无正式 Release 时不再报「无法连接 GitHub」，改为提示无 Release、禁用一键更新，并展示 `main` 分支最新提交及链接。
+- **登录页图标更新**：替换为新的 Woodpecker 圆形徽标。
 
 ### Planner
 
