@@ -61,7 +61,7 @@ jobs:
           WOODPECKER_PACKAGE: "1"
           WOODPECKER_PACKAGE_DIR: dist
         run: |
-          ./build.sh --target "${WOODPECKER_TARGET_OS}/${WOODPECKER_TARGET_ARCH}"
+          bash ./build.sh --target "${WOODPECKER_TARGET_OS}/${WOODPECKER_TARGET_ARCH}"
       - name: Smoke test Linux amd64 binary
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
         run: dist/woodpecker-linux-amd64/woodpecker -h
