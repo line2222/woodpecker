@@ -732,6 +732,13 @@ export const api = {
     post<{ retest: FindingRetest; created: boolean }>(`/exploration/findings/${encodeURIComponent(id)}/retests`, {
       notes,
     }),
+  batchRetestFindings: (ids: string[], notes = "") =>
+    post<{
+      items: Array<{ finding_id: string; retest?: FindingRetest; created: boolean; error?: string }>;
+      started: number;
+      existing: number;
+      failed: number;
+    }>("/exploration/findings/retests/batch", { finding_ids: ids, notes }),
   deepenFinding: (id: string, description: string) =>
     post<FindingDeepenResponse>(`/exploration/findings/${id}/deepen`, { description }),
   intents: (task?: string) => get<TaskNode[]>(`/exploration/intents${tq(task)}`).then(arr),

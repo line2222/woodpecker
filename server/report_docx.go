@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -184,11 +186,23 @@ func (s *Server) buildReportInput(t *Task, q map[string][]string) *report.GenInp
 			Reproduction json.RawMessage `json:"reproduction"`
 		}
 		_ = json.Unmarshal(n.Payload, &p)
+		fdb, _ := s.m.pg.GetFinding(fid)
+		var assets []*db.Asset
+		if fdb != nil && len(fdb.AssetIDs) > 0 {
+			if as := s.m.Assets(); as != nil {
+				assets, _ = as.GetByIDs(fdb.AssetIDs)
+			}
+		}
+		target, exactURL := deriveFindingLocation(p.Summary, p.Evidence.PoC, p.Reproduction, fdb, assets)
 		fi := report.FindingInput{
 			NodeID:    fid,
 			VulnClass: p.VulnClass, Severity: p.Severity, Summary: p.Summary,
 			PoC: p.Evidence.PoC, CreatedAt: n.CreatedAt,
 			Reproduction: p.Reproduction,
+			Target:       target, URL: exactURL,
+		}
+		if fdb != nil {
+			fi.Report = fdb.Report
 		}
 		if p.Name != "" {
 			fi.VulnClass = p.Name
@@ -309,4 +323,141 @@ func reportEnrichmentFromDB(e *db.FindingEnrichment) *report.Enrichment {
 		ExploitScript: e.ExploitScript,
 		CVSSScore:     e.CVSSScore, CVSSVector: e.CVSSVector, CVSSMetrics: metrics,
 	}
+}
+
+var reportFindingURLRe = regexp.MustCompile(`https?://[^\s"'<>）)\]，。；;]+`)
+
+func cleanFindingURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	raw = strings.TrimRight(raw, ".,;:)]}）】。，；：")
+	return raw
+}
+
+// assetWebURL returns the most specific web URL an asset represents.
+func assetWebURL(a *db.Asset) string {
+	if a == nil {
+		return ""
+	}
+	if strings.TrimSpace(a.URL) != "" {
+		return cleanFindingURL(a.URL)
+	}
+	host := strings.TrimSpace(a.Domain)
+	if host == "" {
+		host = strings.TrimSpace(a.IP)
+	}
+	if host == "" {
+		return ""
+	}
+	scheme := "https"
+	if a.Port != nil && *a.Port != 0 && *a.Port != 80 && *a.Port != 443 {
+		host = fmt.Sprintf("%s:%d", host, *a.Port)
+		scheme = "http"
+	}
+	return scheme + "://" + host
+}
+
+// deriveFindingLocation resolves the finding's target host and exact URL from
+// (in order): structured reproduction entry_point, matching linked asset URL,
+// URLs mentioned in report/summary/evidence, any linked asset URL, then host.
+func deriveFindingLocation(summary, poc string, reproRaw json.RawMessage, fdb *db.DBFinding, assets []*db.Asset) (target, exactURL string) {
+	var entryPoint string
+	if rp, ok := db.ParseReproduction(reproRaw); ok {
+		entryPoint = strings.TrimSpace(rp.EntryPoint)
+	}
+	hay := strings.ToLower(strings.Join([]string{entryPoint, summary, poc}, " "))
+	if fdb != nil && strings.TrimSpace(fdb.Report) != "" {
+		hay += strings.ToLower(fdb.Report)
+	}
+
+	findURL := func(s string) string {
+		if m := reportFindingURLRe.FindString(s); m != "" {
+			return cleanFindingURL(m)
+		}
+		return ""
+	}
+
+	// 1. exact URL in structured entry_point
+	if u := findURL(entryPoint); u != "" {
+		exactURL = u
+	}
+
+	assetURLs := make([]string, 0, len(assets))
+	for _, a := range assets {
+		if u := assetWebURL(a); u != "" {
+			assetURLs = append(assetURLs, u)
+		}
+	}
+	// 2. asset URL whose path is referenced by the finding evidence/summary
+	if exactURL == "" {
+		for _, u := range assetURLs {
+			if parsed, err := url.Parse(u); err == nil {
+				p := strings.ToLower(strings.TrimSpace(parsed.Path))
+				if p != "" && p != "/" && strings.Contains(hay, p) {
+					exactURL = u
+					break
+				}
+			}
+		}
+	}
+	// 3. URL mentioned in report / summary / evidence
+	if exactURL == "" {
+		if fdb != nil {
+			exactURL = findURL(fdb.Report)
+		}
+		if exactURL == "" {
+			exactURL = findURL(summary)
+		}
+		if exactURL == "" {
+			exactURL = findURL(poc)
+		}
+	}
+	// 4. combine entry_point path with a linked host when possible
+	if exactURL == "" && entryPoint != "" && len(assetURLs) > 0 {
+		if f := strings.Fields(entryPoint); len(f) > 0 {
+			path := f[len(f)-1]
+			if strings.HasPrefix(path, "/") {
+				if base, err := url.Parse(assetURLs[0]); err == nil && base.Scheme != "" && base.Host != "" {
+					exactURL = base.Scheme + "://" + base.Host + path
+				}
+			}
+		}
+	}
+	// 5. first linked asset URL (prefer endpoint/service assets)
+	if exactURL == "" {
+		for _, a := range assets {
+			if a != nil && (a.Type == "endpoint" || a.Type == "service") {
+				if u := assetWebURL(a); u != "" {
+					exactURL = u
+					break
+				}
+			}
+		}
+	}
+	if exactURL == "" && len(assetURLs) > 0 {
+		exactURL = assetURLs[0]
+	}
+	// target host: explicit URL host > first asset domain/ip > raw URL
+	if exactURL != "" {
+		if parsed, err := url.Parse(exactURL); err == nil && parsed.Host != "" {
+			target = parsed.Host
+		} else {
+			target = exactURL
+		}
+	}
+	if target == "" {
+		for _, a := range assets {
+			if a == nil {
+				continue
+			}
+			if strings.TrimSpace(a.Domain) != "" {
+				target = strings.TrimSpace(a.Domain)
+				break
+			}
+			if strings.TrimSpace(a.IP) != "" {
+				target = strings.TrimSpace(a.IP)
+				break
+			}
+		}
+	}
+	return target, exactURL
 }

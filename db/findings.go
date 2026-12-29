@@ -15,18 +15,20 @@ import (
 // DBFinding is a row in the standalone findings table. It persists across task
 // deletion unless the caller explicitly requests related finding cleanup.
 type DBFinding struct {
-	ID              int64
-	UserID          *int64
-	TaskID          *int64
-	NodeID          *int64
-	VulnClass       string
-	Name            string // 漏洞名称(可读标题);为空时前端回退展示 VulnClass
-	Severity        string
-	Summary         string
-	Evidence        string
-	Worker          string
-	AssetIDs        []int64
-	Status          string
+	ID        int64
+	UserID    *int64
+	TaskID    *int64
+	NodeID    *int64
+	VulnClass string
+	Name      string // 漏洞名称(可读标题);为空时前端回退展示 VulnClass
+	Severity  string
+	Summary   string
+	Evidence  string
+	Worker    string
+	AssetIDs  []int64
+	Status    string
+	// RetestStatus 是漏洞复测状态：unretested(未复测) / unfixed(未修复) / fixed(已修复)。
+	RetestStatus    string
 	Report          string          // 详细报告(Markdown);仅 GetFinding 填充,列表查询不带
 	Reproduction    json.RawMessage // 结构化复现过程(可空);仅 GetFinding / 导出填充
 	CreatedAt       time.Time
@@ -45,6 +47,22 @@ const (
 	FindingDuplicate     = "duplicate"      // 重复
 	FindingRiskAccepted  = "risk_accepted"  // 风险接受
 )
+
+// Finding retest states (findings.retest_status).
+const (
+	FindingRetestUnretested = "unretested" // 未复测
+	FindingRetestUnfixed    = "unfixed"    // 未修复
+	FindingRetestFixed      = "fixed"      // 已修复
+)
+
+// ValidFindingRetestStatus reports whether s is a known retest state.
+func ValidFindingRetestStatus(s string) bool {
+	switch s {
+	case FindingRetestUnretested, FindingRetestUnfixed, FindingRetestFixed:
+		return true
+	}
+	return false
+}
 
 // ValidFindingStatus reports whether s is a known triage state.
 func ValidFindingStatus(s string) bool {
@@ -100,7 +118,8 @@ func (d *DB) AddFinding(taskID, nodeID int64, vulnclass, name, severity, summary
 // findingSelectCols is the column list (with task_description join) every finding
 // list query selects, so scanFinding stays in sync across callers.
 const findingSelectCols = `f.id, f.task_id, f.user_id, f.node_id, f.vulnclass, COALESCE(f.name, ''), f.severity, f.summary,
-	       f.evidence, f.worker, f.asset_ids, COALESCE(f.status, 'pending'), f.created_at,
+	       f.evidence, f.worker, f.asset_ids, COALESCE(f.status, 'pending'),
+	       COALESCE(f.retest_status, 'unretested'), f.created_at,
 	       COALESCE(t.description, '') AS task_description`
 
 // scanFindings materializes rows selected via findingSelectCols.
@@ -114,7 +133,7 @@ func scanFindings(rows interface {
 		f := &DBFinding{}
 		var aidsJSON string
 		if err := rows.Scan(&f.ID, &f.TaskID, &f.UserID, &f.NodeID, &f.VulnClass, &f.Name, &f.Severity,
-			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.CreatedAt, &f.TaskDescription); err != nil {
+			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.RetestStatus, &f.CreatedAt, &f.TaskDescription); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(aidsJSON), &f.AssetIDs)
@@ -525,7 +544,7 @@ func (d *DB) ListFindingsForExport(f FindingFilter, ids []int64) ([]*DBFinding, 
 		f := &DBFinding{}
 		var aidsJSON, reproJSON string
 		if err := rows.Scan(&f.ID, &f.TaskID, &f.UserID, &f.NodeID, &f.VulnClass, &f.Name, &f.Severity,
-			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.CreatedAt,
+			&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.RetestStatus, &f.CreatedAt,
 			&f.TaskDescription, &f.Report, &reproJSON); err != nil {
 			return nil, err
 		}
@@ -679,7 +698,7 @@ func (d *DB) GetFinding(id int64) (*DBFinding, error) {
 		LEFT JOIN tasks t ON f.task_id = t.id
 		WHERE f.id = $1`, id).Scan(
 		&f.ID, &f.TaskID, &f.UserID, &f.NodeID, &f.VulnClass, &f.Name, &f.Severity,
-		&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.CreatedAt,
+		&f.Summary, &f.Evidence, &f.Worker, &aidsJSON, &f.Status, &f.RetestStatus, &f.CreatedAt,
 		&f.TaskDescription, &f.Report, &reproJSON)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -811,9 +830,10 @@ func (d *DB) SetFindingVulnClass(id int64, vulnclass string) (int64, error) {
 // FindingMeta is the standalone-row data (id, triage state, anchored assets) the
 // per-task view grafts onto its exploration-node findings.
 type FindingMeta struct {
-	ID       int64
-	Status   string
-	AssetIDs []int64
+	ID           int64
+	Status       string
+	RetestStatus string
+	AssetIDs     []int64
 }
 
 // FindingMetaByNodeID maps a task's finding node ids to their standalone-row
@@ -831,7 +851,7 @@ func (d *DB) FindingMetaByNodeID(taskID int64) (map[int64]FindingMeta, error) {
 	if taskID <= 0 {
 		return out, nil
 	}
-	rows, err := d.Query(`SELECT node_id, id, COALESCE(status,'pending'), asset_ids FROM findings
+	rows, err := d.Query(`SELECT node_id, id, COALESCE(status,'pending'), COALESCE(retest_status,'unretested'), asset_ids FROM findings
 		WHERE task_id=$1 AND node_id IS NOT NULL`, taskID)
 	if err != nil {
 		return out, err
@@ -841,7 +861,7 @@ func (d *DB) FindingMetaByNodeID(taskID int64) (map[int64]FindingMeta, error) {
 		var nid int64
 		var m FindingMeta
 		var aidsJSON string
-		if err := rows.Scan(&nid, &m.ID, &m.Status, &aidsJSON); err != nil {
+		if err := rows.Scan(&nid, &m.ID, &m.Status, &m.RetestStatus, &aidsJSON); err != nil {
 			return out, err
 		}
 		_ = json.Unmarshal([]byte(aidsJSON), &m.AssetIDs)

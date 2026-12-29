@@ -11,6 +11,7 @@ import {
   ClockIcon,
   DownloadIcon,
   InfoIcon,
+  RotateCcwIcon,
   SearchIcon,
   ShieldAlertIcon,
   TriangleAlertIcon,
@@ -155,6 +156,7 @@ export default function FindingsPage() {
   const [pageSize, setPageSize] = React.useState(10);
   const [deepenFinding, setDeepenFinding] = React.useState<Finding | null>(null);
   const [retestFinding, setRetestFinding] = React.useState<Finding | null>(null);
+  const [batchRetesting, setBatchRetesting] = React.useState(false);
   const [activeRetests, setActiveRetests] = React.useState<Record<string, ActiveFindingRetest>>({});
   const activeRetestFingerprint = Object.values(activeRetests)
     .map((item) => item.id)
@@ -751,8 +753,48 @@ export default function FindingsPage() {
     }
   }
 
+  const batchRetest = React.useCallback(async () => {
+    const ids = [...selectedIds];
+    if (ids.length === 0 || batchRetesting) return;
+    setBatchRetesting(true);
+    try {
+      const result = await api.batchRetestFindings(ids);
+      const nextActive: Record<string, ActiveFindingRetest> = {};
+      for (const item of result.items) {
+        const retest = item.retest;
+        if (!retest || retest.conversation_id == null || !["pending", "running"].includes(retest.status)) continue;
+        nextActive[item.finding_id] = {
+          id: retest.id,
+          finding_id: item.finding_id,
+          conversation_id: retest.conversation_id,
+          status: retest.status === "pending" ? "pending" : "running",
+        };
+      }
+      if (Object.keys(nextActive).length > 0) {
+        retestRefreshVersion.current++;
+        setActiveRetests((cur) => ({ ...cur, ...nextActive }));
+      }
+      const parts = [`已提交 ${result.started} 个复测`];
+      if (result.existing > 0) parts.push(`${result.existing} 个已在复测中`);
+      if (result.failed > 0) {
+        const firstError = result.items.find((item) => item.error)?.error;
+        parts.push(`${result.failed} 个失败${firstError ? `（${firstError}）` : ""}`);
+      }
+      if (result.started + result.existing > 0) {
+        toast.success(parts.join("，"));
+        setSelectedIds(new Set());
+      } else {
+        toast.error(parts.join("，"));
+      }
+    } catch (error) {
+      toast.error(`批量复测失败：${(error as Error).message}`);
+    } finally {
+      setBatchRetesting(false);
+    }
+  }, [batchRetesting, selectedIds]);
+
   const statCards = [
-    { label: "发现总数", value: stats.total, icon: BugIcon },
+    { label: "漏洞总数", value: stats.total, icon: BugIcon },
     { label: "待处理", value: stats.pending, tone: "text-amber-500", icon: ClockIcon },
     { label: "严重", value: stats.critical, tone: "text-rose-600", icon: ShieldAlertIcon },
     { label: "高危", value: stats.high, tone: "text-red-500", icon: TriangleAlertIcon },
@@ -818,12 +860,12 @@ export default function FindingsPage() {
     <div className="flex flex-1 flex-col gap-4 md:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">发现</h1>
+          <h1 className="text-xl font-semibold tracking-tight">漏洞</h1>
           <p className="text-muted-foreground text-sm">跨任务漏洞汇总</p>
         </div>
         <Tabs value={view} onValueChange={(v) => setView(v as FindingView)}>
           <TabsList>
-            <TabsTrigger value="flat">全部发现</TabsTrigger>
+            <TabsTrigger value="flat">全部漏洞</TabsTrigger>
             <TabsTrigger value="grouped">按任务分组</TabsTrigger>
             <TabsTrigger value="asset">按资产</TabsTrigger>
           </TabsList>
@@ -953,6 +995,15 @@ export default function FindingsPage() {
             {selectedIds.size > 0 && (
               <span className="text-xs text-muted-foreground tabular-nums">已选 {selectedIds.size} 条</span>
             )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void batchRetest()}
+              disabled={selectedIds.size === 0 || batchRetesting}
+              title={selectedIds.size === 0 ? "请先勾选要复测的漏洞" : "对勾选的漏洞批量发起复测"}
+            >
+              {batchRetesting ? <Spinner data-icon="inline-start" /> : <RotateCcwIcon />} 批量复测
+            </Button>
             <Button size="sm" variant="outline" onClick={openExport}>
               <DownloadIcon /> 导出
             </Button>
@@ -1110,7 +1161,7 @@ export default function FindingsPage() {
             })}
             {groups.length === 0 && (
               <Card>
-                <CardContent className="py-12 text-center text-sm text-muted-foreground">没有匹配的发现。</CardContent>
+                <CardContent className="py-12 text-center text-sm text-muted-foreground">没有匹配的漏洞。</CardContent>
               </Card>
             )}
             <TablePagination
@@ -1204,7 +1255,7 @@ export default function FindingsPage() {
       <Dialog open={exportOpen} onOpenChange={setExportOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>导出发现</DialogTitle>
+            <DialogTitle>导出漏洞</DialogTitle>
             <DialogDescription>选择导出范围与格式,生成后浏览器会自动下载。</DialogDescription>
           </DialogHeader>
 

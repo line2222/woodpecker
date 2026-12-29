@@ -86,7 +86,7 @@ export function fmtTime(ts: string) {
   });
 }
 
-const COLUMN_COUNT = 9;
+const COLUMN_COUNT = 10;
 
 interface FindingsTableProps {
   items: Finding[];
@@ -142,7 +142,7 @@ export function FindingsTable({
 
   return (
     /* 固定列宽保证展开内容不撑开表格；窄屏只在表格内部横向滚动。 */
-    <Table className="min-w-[60rem] table-fixed">
+    <Table className="min-w-[68rem] table-fixed">
       <TableHeader>
         <TableRow>
           <TableHead className="w-8">
@@ -157,6 +157,7 @@ export function FindingsTable({
           <TableHead>漏洞名称</TableHead>
           <TableHead className="w-44">资产</TableHead>
           <TableHead className="w-28">状态</TableHead>
+          <TableHead className="w-28">漏洞状态</TableHead>
           <TableHead className="w-32">所属任务</TableHead>
           <TableHead className="w-24">时间</TableHead>
           <TableHead className="w-48">操作</TableHead>
@@ -205,7 +206,7 @@ export function FindingsTable({
                         href={`/function/findings/detail?id=${f.finding_id}`}
                         onClick={(e) => e.stopPropagation()}
                         className="truncate font-medium hover:text-primary hover:underline"
-                        title="查看发现详情"
+                        title="查看漏洞详情"
                       >
                         {f.name || f.vulnclass || "未分类"}
                       </Link>
@@ -252,6 +253,9 @@ export function FindingsTable({
                   ) : (
                     <StatusBadge domain="finding" value={f.status} dot />
                   )}
+                </TableCell>
+                <TableCell>
+                  <StatusBadge domain="retest" value={f.retest_status ?? "unretested"} dot />
                 </TableCell>
                 <TableCell>
                   {f.task_id ? (
@@ -311,7 +315,7 @@ export function FindingsTable({
                               <span className="break-all">
                                 {f.name || f.vulnclass || f.summary || `#${f.finding_id}`}
                               </span>
-                              」将被永久删除， 同时从发现列表、任务发现 Tab 与探索图中移除，此操作不可撤销。
+                              」将被永久删除， 同时从漏洞列表、任务漏洞 Tab 与探索图中移除，此操作不可撤销。
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>
@@ -443,7 +447,7 @@ export function FindingsTable({
         {items.length === 0 && (
           <TableRow>
             <TableCell colSpan={COLUMN_COUNT} className="py-12 text-center text-sm text-muted-foreground">
-              没有匹配的发现。
+              没有匹配的漏洞。
             </TableCell>
           </TableRow>
         )}

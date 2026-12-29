@@ -1111,6 +1111,8 @@ CREATE TABLE IF NOT EXISTS findings (
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending';
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS name   TEXT NOT NULL DEFAULT '';
 ALTER TABLE findings ADD COLUMN IF NOT EXISTS report TEXT NOT NULL DEFAULT '';
+-- 漏洞复测状态：unretested 未复测 / unfixed 未修复 / fixed 已修复。
+ALTER TABLE findings ADD COLUMN IF NOT EXISTS retest_status TEXT NOT NULL DEFAULT 'unretested';
 CREATE INDEX IF NOT EXISTS idx_findings_task ON findings(task_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_findings_time ON findings(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_findings_status ON findings(status, created_at DESC);
@@ -1136,6 +1138,16 @@ CREATE TABLE IF NOT EXISTS finding_retests (
 CREATE INDEX IF NOT EXISTS idx_finding_retests_history ON finding_retests(finding_id, id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_finding_retests_active ON finding_retests(finding_id)
     WHERE status IN ('pending','running');
+
+-- 老数据回填：已有 completed 复测结论（fixed/reproduced）时同步到漏洞状态。
+UPDATE findings f SET retest_status = CASE r.verdict WHEN 'fixed' THEN 'fixed' ELSE 'unfixed' END
+FROM (
+  SELECT DISTINCT ON (finding_id) finding_id, verdict
+  FROM finding_retests
+  WHERE status='completed' AND verdict IN ('fixed','reproduced')
+  ORDER BY finding_id, id DESC
+) r
+WHERE f.id = r.finding_id AND f.retest_status = 'unretested';
 
 -- 删除会话保留复测记录，同时解除尚未结束的复测占用。
 CREATE OR REPLACE FUNCTION stop_deleted_conversation_retest() RETURNS trigger LANGUAGE plpgsql AS $$

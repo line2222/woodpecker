@@ -273,15 +273,16 @@ func coverageAssetRefDTO(ref db.AssetRef) CoverageAssetRefDTO {
 // ---- Finding (frontend "Finding") ----
 
 type FindingDTO struct {
-	ID        string `json:"id"`
-	FindingID string `json:"finding_id,omitempty"` // standalone findings-table id — the handle for status updates
-	VulnClass string `json:"vulnclass"`
-	Name      string `json:"name,omitempty"` // 漏洞名称;为空时前端回退展示 vulnclass
-	Severity  string `json:"severity"`       // critical | high | medium | low
-	Status    string `json:"status"`         // pending | in_progress | confirmed | resolved | fixed | false_positive | ignored | duplicate | risk_accepted
-	Summary   string `json:"summary"`
-	Evidence  string `json:"evidence"`
-	Report    string `json:"report,omitempty"` // 详细报告(Markdown);仅详情接口返回,列表为空
+	ID           string `json:"id"`
+	FindingID    string `json:"finding_id,omitempty"` // standalone findings-table id — the handle for status updates
+	VulnClass    string `json:"vulnclass"`
+	Name         string `json:"name,omitempty"` // 漏洞名称;为空时前端回退展示 vulnclass
+	Severity     string `json:"severity"`       // critical | high | medium | low
+	Status       string `json:"status"`         // pending | in_progress | confirmed | resolved | fixed | false_positive | ignored | duplicate | risk_accepted
+	RetestStatus string `json:"retest_status"`  // unretested | unfixed | fixed
+	Summary      string `json:"summary"`
+	Evidence     string `json:"evidence"`
+	Report       string `json:"report,omitempty"` // 详细报告(Markdown);仅详情接口返回,列表为空
 	// Reproduction 是 agent 就地记录的结构化复现过程(入口/前置/步骤/来源)。
 	Reproduction json.RawMessage `json:"reproduction,omitempty"`
 
@@ -353,6 +354,7 @@ func findingDTO(n *db.Node) FindingDTO {
 		Name:         p.Name,
 		Severity:     p.Severity,
 		Status:       db.FindingPending,
+		RetestStatus: db.FindingRetestUnretested,
 		Summary:      p.Summary,
 		Evidence:     rawString(p.Evidence),
 		Reproduction: p.Reproduction,
@@ -384,6 +386,9 @@ func findingDTOsForOwner(taskID, description string, in []*db.Node, meta map[int
 		if m, ok := meta[n.ID]; ok {
 			d.FindingID = i64s(m.ID)
 			d.Status = m.Status
+			if m.RetestStatus != "" {
+				d.RetestStatus = m.RetestStatus
+			}
 			d.Assets = findingAssetDTOs(m.AssetIDs, assets)
 		}
 		out = append(out, d)
@@ -410,6 +415,10 @@ func findingFromDB(f *db.DBFinding, assets map[int64]*db.Asset) FindingDTO {
 	if status == "" {
 		status = db.FindingPending
 	}
+	retestStatus := f.RetestStatus
+	if retestStatus == "" {
+		retestStatus = db.FindingRetestUnretested
+	}
 	d := FindingDTO{
 		ID:           i64s(f.ID),
 		FindingID:    i64s(f.ID),
@@ -417,6 +426,7 @@ func findingFromDB(f *db.DBFinding, assets map[int64]*db.Asset) FindingDTO {
 		Name:         f.Name,
 		Severity:     f.Severity,
 		Status:       status,
+		RetestStatus: retestStatus,
 		Summary:      f.Summary,
 		Evidence:     f.Evidence,
 		Report:       f.Report,

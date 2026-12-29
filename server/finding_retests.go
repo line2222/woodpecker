@@ -7,7 +7,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -96,55 +95,20 @@ func (s *Server) startFindingRetest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "无权访问该漏洞")
 		return
 	}
-	a, err := pg.GetAgentByKey(db.FindingRetestAgentKey)
-	if err != nil {
-		writeErr(w, 500, err.Error())
+	if code, msg := s.findingRetestReady(); code != 0 {
+		writeErr(w, code, msg)
 		return
 	}
-	if a == nil || !a.Enabled {
-		writeErr(w, 409, "漏洞复测 Agent 不存在或未启用，请在 Agent 管理中配置 retester")
+	retest, created, code, msg := s.launchFindingRetest(r.Context(), f, req.Notes)
+	if code != 0 {
+		writeErr(w, code, msg)
 		return
 	}
-	for _, key := range []string{"get_finding_retest_context", "record_finding_retest_result"} {
-		t, err := pg.GetTool(key)
-		if err != nil {
-			writeErr(w, 500, err.Error())
-			return
-		}
-		if t == nil || !t.Enabled || !slices.Contains(t.Agents, a.Key) {
-			writeErr(w, 409, "请为复测 Agent 启用并绑定工具："+key)
-			return
-		}
-	}
-	if s.resolveChatAgent(&db.Conversation{AgentKey: a.Key}) == nil {
-		writeErr(w, 503, s.chatUnavailableReason())
-		return
-	}
-	if s.ctx.Err() != nil {
-		writeErr(w, 503, "服务正在停止")
-		return
-	}
-	retest, conv, created, err := pg.CreateFindingRetest(r.Context(), id, req.Notes)
-	if errors.Is(err, sql.ErrNoRows) {
-		writeErr(w, 404, "finding not found")
-		return
-	}
-	if err != nil {
-		writeErr(w, 500, err.Error())
-		return
-	}
+	status := http.StatusOK
 	if created {
-		busyKey := s.convBusyKey(conv.ID)
-		s.chatMu.Lock()
-		s.chatBusy[busyKey] = true
-		s.chatMu.Unlock()
-		s.runConversation(conv, retest.InitialMessage(), busyKey)
+		status = http.StatusAccepted
 	}
-	code := http.StatusOK
-	if created {
-		code = http.StatusAccepted
-	}
-	writeJSON(w, code, map[string]any{"retest": retest, "created": created})
+	writeJSON(w, status, map[string]any{"retest": retest, "created": created})
 }
 
 // Both tools derive the finding from server-owned conversation context. Tool

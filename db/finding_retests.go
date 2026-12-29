@@ -254,18 +254,30 @@ func (d *DB) FinishFindingRetest(id int64, status, reason string) error {
 	if err != nil {
 		return err
 	}
-	if finalStatus == "completed" && verdict == "fixed" {
-		// 走带通知的版本，与人工在详情页改状态共用同一套语义。
-		//
-		// 此前这里是裸的 UPDATE：复测判「已修复」时状态确实变了，但配了
-		// on_status_change 的渠道完全收不到推送——状态在界面上悄悄变了，
-		// 运维要打开平台才知道。状态更新与推送事件必须一起落库，
-		// SetFindingStatusTx 内部处理了「状态没变就不登记」等细节。
-		// 用 context.Background()：本函数整条都是无 ctx 的旧风格（d.Begin()/
-		// tx.QueryRow/tx.Exec），没有可传递的取消信号，硬加一个 ctx 参数会
-		// 牵动 server 侧调用点与多处测试，超出本次改动的范围。
-		if _, _, _, _, err := SetFindingStatusTx(context.Background(), tx, findingID, FindingFixed); err != nil {
-			return err
+	if finalStatus == "completed" {
+		switch verdict {
+		case "fixed":
+			// 复测确认已修复：漏洞状态置为「已修复」，并沿用带通知的 triage 状态更新。
+			if _, err := tx.Exec(`UPDATE findings SET retest_status=$2 WHERE id=$1`, findingID, FindingRetestFixed); err != nil {
+				return err
+			}
+			// 走带通知的版本，与人工在详情页改状态共用同一套语义。
+			//
+			// 此前这里是裸的 UPDATE：复测判「已修复」时状态确实变了，但配了
+			// on_status_change 的渠道完全收不到推送——状态在界面上悄悄变了，
+			// 运维要打开平台才知道。状态更新与推送事件必须一起落库，
+			// SetFindingStatusTx 内部处理了「状态没变就不登记」等细节。
+			// 用 context.Background()：本函数整条都是无 ctx 的旧风格（d.Begin()/
+			// tx.QueryRow/tx.Exec），没有可传递的取消信号，硬加一个 ctx 参数会
+			// 牵动 server 侧调用点与多处测试，超出本次改动的范围。
+			if _, _, _, _, err := SetFindingStatusTx(context.Background(), tx, findingID, FindingFixed); err != nil {
+				return err
+			}
+		case "reproduced":
+			// 复测确认漏洞仍可复现：漏洞状态置为「未修复」。
+			if _, err := tx.Exec(`UPDATE findings SET retest_status=$2 WHERE id=$1`, findingID, FindingRetestUnfixed); err != nil {
+				return err
+			}
 		}
 	}
 	return tx.Commit()

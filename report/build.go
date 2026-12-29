@@ -50,12 +50,17 @@ func redactLines(in []string, dataDir string) []string {
 
 // FindingInput is one confirmed finding, flattened from a graph node.
 type FindingInput struct {
-	NodeID     int64 // exploration 节点 id：用于加载该漏洞的证据截图(finding_evidence)
-	VulnClass  string
-	Severity   string // high|medium|low|critical|info
-	Summary    string
-	PoC        string
-	Target     string
+	NodeID    int64 // exploration 节点 id：用于加载该漏洞的证据截图(finding_evidence)
+	VulnClass string
+	Severity  string // high|medium|low|critical|info
+	Summary   string
+	PoC       string
+	Target    string
+	// URL 是本次漏洞的精确接口/证据地址；Target 是主机（兜底取 URL 主机）。
+	URL string
+	// Report 是 reporter 为这条漏洞生成的详细 Markdown 报告；当 AI 富化缺失时，
+	// 从其中的「影响与危害」「修复建议」小节补齐 6./7. 字段。
+	Report     string
 	Transcript string // real work transcript that produced this finding (tool calls/requests/responses/analysis); grounds enrichment in what actually happened instead of expanding the one-line summary. Empty = enrich from summary/PoC only.
 	// SetupContext holds the target's REAL account-registration / login / OTP / captcha
 	// request packets pulled from recorded traffic, so the 前置条件 can spell out
@@ -232,9 +237,19 @@ func assembleVuln(loc string, f FindingInput, enr Enrichment, secNo, dataDir str
 	// description, never the name.
 	title := cleanTitle(nz(enr.Title, nz(f.VulnClass, f.Summary)))
 	target := nz(enr.Target, f.Target)
+	exactURL := strings.TrimSpace(f.URL)
+	if exactURL == "" {
+		exactURL = urlFallbackFromFinding(f)
+	}
+	if exactURL == "" {
+		exactURL = target
+	}
+	if target == "" && exactURL != "" {
+		target = hostFromURL(exactURL)
+	}
 	d := vulnDetail{
 		SecNo: secNo, Title: title,
-		Severity: severityName(loc, f.Severity), Target: target, URL: target,
+		Severity: severityName(loc, f.Severity), Target: target, URL: exactURL,
 		FoundDate: f.CreatedAt.Format("2006-01-02"), FixStatus: statusPending(loc),
 	}
 	if len(enr.Description) > 0 {
@@ -261,8 +276,22 @@ func assembleVuln(loc string, f FindingInput, enr Enrichment, secNo, dataDir str
 	// 每条漏洞报告都带"一键利用脚本"：优先 AI 富化产出的脚本，缺失时由
 	// 结构化复现步骤 / PoC 自动生成可运行的 Python（或 curl bash）回放脚本。
 	d.ExploitScript = redactInternalPaths(buildExploitScript(loc, f, enr), dataDir)
-	d.RiskAnalysis = enr.RiskAnalysis
-	d.Remediation = enr.Remediation
+	// 6. 风险分析 / 7. 修复建议：优先 AI 富化；缺失时从 finding 自带详细报告
+	// 的对应小节抽取；再缺就用确定性启发式兜底，保证 Word/Markdown 不出现空节。
+	d.RiskAnalysis = nonBlankLines(enr.RiskAnalysis)
+	if len(d.RiskAnalysis) == 0 {
+		d.RiskAnalysis = extractMarkdownSection(f.Report, "影响与危害", "风险分析", "漏洞危害")
+	}
+	if len(d.RiskAnalysis) == 0 {
+		d.RiskAnalysis = fallbackRiskAnalysis(loc, f, enr)
+	}
+	d.Remediation = nonBlankLines(enr.Remediation)
+	if len(d.Remediation) == 0 {
+		d.Remediation = extractMarkdownSection(f.Report, "修复建议", "整改建议", "修复方案")
+	}
+	if len(d.Remediation) == 0 {
+		d.Remediation = fallbackRemediation(loc, f, enr)
+	}
 	// 客户报告脱敏：把 AI 富化/PoC 里引用到的平台内部 scratch 路径收敛为文件名。
 	d.Description = redactLines(d.Description, dataDir)
 	d.RiskAnalysis = redactLines(d.RiskAnalysis, dataDir)

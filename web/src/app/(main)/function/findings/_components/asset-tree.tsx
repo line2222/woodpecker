@@ -233,7 +233,7 @@ export function AssetTree({
     [isExpanded],
   );
 
-  let emptyHint = "当前筛选下没有关联到资产的发现。";
+  let emptyHint = "当前筛选下没有关联到资产的漏洞。";
   if (loading) emptyHint = "加载中…";
   else if (searching) emptyHint = "没有匹配的资产。";
 
@@ -371,7 +371,7 @@ function AssetTreeRow({
             {node.high}
           </span>
         )}
-        <span className="text-muted-foreground" title={`共 ${node.total} 条发现`}>
+        <span className="text-muted-foreground" title={`共 ${node.total} 条漏洞`}>
           {node.total}
         </span>
       </span>

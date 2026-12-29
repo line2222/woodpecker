@@ -376,7 +376,7 @@ function AssetSheet({
                   <section className="flex flex-col gap-3 border-t pt-3">
                     <RefList title="关联意图" items={refs.intents} />
                     <RefList title="关联事实" items={refs.facts} />
-                    <RefList title="关联发现" items={refs.findings} />
+                    <RefList title="关联漏洞" items={refs.findings} />
                   </section>
                 )}
                 <section className="border-t pt-3">

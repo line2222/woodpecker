@@ -74,10 +74,10 @@ export const sidebarItems: NavGroup[] = [
     id: 1,
     label: "功能",
     items: [
-      { id: "dashboard", title: "仪表盘", url: "/dashboard", icon: LayoutDashboard },
+      { id: "dashboard", title: "总览", url: "/dashboard", icon: LayoutDashboard },
       { id: "chat", title: "对话", url: "/chat", icon: MessageSquare },
       { id: "tasks", title: "任务", url: "/function/tasks", icon: Target },
-      { id: "findings", title: "发现", url: "/function/findings", icon: Bug },
+      { id: "findings", title: "漏洞", url: "/function/findings", icon: Bug },
       { id: "knowledge", title: "知识库", url: "/function/knowledge", icon: BookOpen },
       { id: "reports", title: "报告管理", url: "/function/reports", icon: FileText },
       { id: "commands", title: "工具执行", url: "/function/commands", icon: Terminal },

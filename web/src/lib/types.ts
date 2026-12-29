@@ -477,6 +477,8 @@ export type FindingStatus =
   | "duplicate"
   | "risk_accepted";
 
+export type FindingRetestStatus = "unretested" | "unfixed" | "fixed";
+
 // FindingAsset 是一个漏洞绑定的资产(已在后端预渲染 label)。
 export interface FindingAsset {
   id: string;
@@ -546,6 +548,7 @@ export interface Finding {
   name?: string; // 漏洞名称;为空时展示回退到 vulnclass
   severity: Severity;
   status: FindingStatus;
+  retest_status?: FindingRetestStatus;
   summary: string;
   evidence: string;
   report?: string; // 详细报告(Markdown);仅详情接口返回,列表为空

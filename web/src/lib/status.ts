@@ -75,6 +75,13 @@ const finding: Record<string, StatusMeta> = {
   risk_accepted: { label: "风险接受", tone: "violet" },
 };
 
+// 漏洞复测状态（发现列表「漏洞状态」列）。
+const retest: Record<string, StatusMeta> = {
+  unretested: { label: "未复测", tone: "slate" },
+  unfixed: { label: "未修复", tone: "red" },
+  fixed: { label: "已修复", tone: "green" },
+};
+
 const engine: Record<string, StatusMeta> = {
   exploring: { label: "探索中", tone: "blue" },
   paused: { label: "已暂停", tone: "amber" },
@@ -114,6 +121,7 @@ const maps = {
   task,
   severity,
   finding,
+  retest,
   engine,
   goal,
   audit,
