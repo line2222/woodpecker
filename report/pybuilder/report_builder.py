@@ -56,7 +56,7 @@ LABELS = {
         "hdr_service": ["系统名称", "域名/地址", "严重", "高危", "中危", "低危", "系统等级"],
         "hdr_remediation": ["序号", "修复对象", "整改结论", "备注"],
         "hdr_personnel": ["姓名", "角色", "联系方式"],
-        "hdr_checklist": ["漏洞类型", "漏洞名称", "描述", "测试结果"],
+        "hdr_checklist": ["漏洞类型", "漏洞名称", "描述"],
         "hdr_tools": ["工具名称", "描述"],
         "hdr_vulnlist": ["漏洞等级", "漏洞名称", "描述", "修复情况"],
         "hdr_cvss": ["评分项", "取值", "说明"],
@@ -103,7 +103,7 @@ LABELS = {
         "hdr_service": ["系統名稱", "網域/位址", "嚴重", "高危", "中危", "低危", "系統等級"],
         "hdr_remediation": ["序號", "修復對象", "整改結論", "備註"],
         "hdr_personnel": ["姓名", "角色", "聯絡方式"],
-        "hdr_checklist": ["漏洞類型", "漏洞名稱", "描述", "測試結果"],
+        "hdr_checklist": ["漏洞類型", "漏洞名稱", "描述"],
         "hdr_tools": ["工具名稱", "描述"],
         "hdr_vulnlist": ["漏洞等級", "漏洞名稱", "描述", "修復情況"],
         "hdr_cvss": ["評分項", "取值", "說明"],
@@ -150,7 +150,7 @@ LABELS = {
         "hdr_service": ["System Name", "Domain / Address", "Crit", "High", "Med", "Low", "Rating"],
         "hdr_remediation": ["No.", "Remediation Item", "Conclusion", "Remark"],
         "hdr_personnel": ["Name", "Role", "Contact"],
-        "hdr_checklist": ["Category", "Vulnerability", "Description", "Result"],
+        "hdr_checklist": ["Category", "Vulnerability", "Description"],
         "hdr_tools": ["Tool", "Description"],
         "hdr_vulnlist": ["Severity", "Vulnerability Name", "Description", "Status"],
         "hdr_cvss": ["Metric", "Value", "Description"],
@@ -686,23 +686,19 @@ def build_ch2(doc, data, meta):
 
 
 def build_checklist(doc, checklist, meta):
-    t = doc.add_table(rows=1 + len(checklist), cols=4)
+    t = doc.add_table(rows=1 + len(checklist), cols=3)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
-    set_col_widths(t, [2.3, 3.4, 8.5, 1.3])
+    set_col_widths(t, [2.4, 3.8, 9.3])
     set_table_borders(t)
     for j, h in enumerate(L(meta, "hdr_checklist")):
         set_cell_text(t.rows[0].cells[j], h, size_pt=9.5, bold=True,
                       align=WD_ALIGN_PARAGRAPH.CENTER, shade=HEADER_SHADE)
     repeat_header(t)
     for i, item in enumerate(checklist, 1):
-        # Go emits a stable "pass" | "fail" token; localize the display here.
         hit = item.get('result') == 'fail'
-        result_txt = L(meta, "chk_fail") if hit else L(meta, "chk_pass")
         set_cell_text(t.rows[i].cells[0], item.get('category', ''), size_pt=9, align=WD_ALIGN_PARAGRAPH.LEFT)
         set_cell_text(t.rows[i].cells[1], item.get('name', ''), size_pt=9, bold=hit, align=WD_ALIGN_PARAGRAPH.LEFT)
         set_cell_text(t.rows[i].cells[2], item.get('desc', ''), size_pt=9, align=WD_ALIGN_PARAGRAPH.LEFT)
-        set_cell_text(t.rows[i].cells[3], result_txt, size_pt=9, bold=True,
-                      color=HIT_RED if hit else None, align=WD_ALIGN_PARAGRAPH.CENTER)
 
 
 def build_ch3(doc, data, meta):

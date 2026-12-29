@@ -200,7 +200,9 @@ func BuildDoc(ctx context.Context, pg *db.DB, in *GenInput) *reportDoc {
 	if doc.Summary.RemediationConclusion == "" {
 		doc.Summary.RemediationConclusion = fallbackRemediationConclusion(loc)
 	}
-	doc.Checklist = buildChecklist(sk.Checklist, rl.ChecklistHits)
+	hits := append([]string{}, rl.ChecklistHits...)
+	hits = append(hits, checklistHitsForFindings(sk.Checklist, in.Findings)...)
+	doc.Checklist = buildChecklist(sk.Checklist, hits)
 	doc.FindingsIntro = fallbackFindingsIntro(loc, in.CompanyName, cAll["critical"], cAll["high"], cAll["medium"], cAll["low"], cAll["info"])
 
 	// per-finding assembly
