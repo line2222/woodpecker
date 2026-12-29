@@ -108,7 +108,7 @@ cd woodpecker
 - **① 全部 Docker**：填一个 Postgres 密码（可回车随机）→ 自动写 `.env` → `docker compose up -d`。
 - **② 本地运行**：选数据库（连已有 / 用 Docker 起一个）→ 生成 `config.json` → `go` 编译内嵌单二进制 → 启动。
 
-装好后打开 **http://localhost:8787**（首次进入 `/setup` 设置管理员密码）。
+装好后打开 **http://localhost:10086**（首次进入 `/setup` 设置管理员密码）。
 
 ### 方式二：Docker Compose（手动）
 
@@ -117,7 +117,7 @@ git clone https://github.com/line2222/woodpecker.git
 cd woodpecker
 cp .env.example .env          # 填 POSTGRES_PASSWORD、可选 ANTHROPIC_API_KEY
 docker compose up -d          # 构建/启动 woodpecker 镜像 + postgres
-# → http://localhost:8787
+# → http://localhost:10086
 ```
 
 镜像已含常用工具（ripgrep/curl/vim/npm/nmap…）；`./skills` 与 `./data` 以绑定挂载持久化。
@@ -133,7 +133,7 @@ docker compose up -d          # 构建/启动 woodpecker 镜像 + postgres
 
 ```bash
 cp config.example.json config.json   # 填好 database 连接
-./start.sh                           # → http://localhost:8787
+./start.sh                           # → http://localhost:10086
 ```
 
 > 请用 `start.sh` / `start.bat` 启动，而不是直接跑 `./woodpecker`。它是个守护脚本：程序退出后按退出码决定是否重新拉起，**页面上的[一键更新](#方式一页面一键更新推荐)靠它完成换装**。直接运行 `./woodpecker` 时更新完就不会被拉起了。

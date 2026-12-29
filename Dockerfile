@@ -41,6 +41,6 @@ RUN chmod +x /app/woodpecker /app/start.sh
 COPY skills/ /app/skills/
 # data/（SQLite + jwt.key）持久化点
 VOLUME ["/app/data"]
-EXPOSE 8787
+EXPOSE 10086
 ENTRYPOINT ["/app/start.sh"]
-CMD ["-addr", ":8787"]
+CMD ["-addr", ":10086"]

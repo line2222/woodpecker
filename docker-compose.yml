@@ -30,7 +30,7 @@ services:
       WOODPECKER_LLM_BASE_URL: ${WOODPECKER_LLM_BASE_URL:-}
       WOODPECKER_LLM_PROXY: ${WOODPECKER_LLM_PROXY:-}
     ports:
-      - "8787:8787"
+      - "10086:10086"
     volumes:
       # 把数据目录（含 jwt.key、SQLite 等）绑定到项目根目录的 data/，
       # 方便在宿主机直接查看/备份，容器重建也不丢。
