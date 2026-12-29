@@ -1458,9 +1458,13 @@ type UnauthCandidate struct {
 
 // UnauthCandidates returns HTTP service pages and API endpoints that carry a URL.
 // taskID > 0 scopes the result to that task; ids restricts to specific assets.
-func (s *AssetStore) UnauthCandidates(taskID int64, ids []int64, limit int) ([]*UnauthCandidate, error) {
+// offset pages through the ordered candidate list for batched scans.
+func (s *AssetStore) UnauthCandidates(taskID int64, ids []int64, limit, offset int) ([]*UnauthCandidate, error) {
 	if limit <= 0 {
 		limit = 300
+	}
+	if offset < 0 {
+		offset = 0
 	}
 	q := `SELECT id, type, COALESCE(url,''), COALESCE(method,''), COALESCE(page_title,'')
 FROM assets
@@ -1475,8 +1479,8 @@ WHERE COALESCE(url,'') <> ''
 		args = append(args, ids)
 		q += fmt.Sprintf(` AND id = ANY($%d)`, len(args))
 	}
-	args = append(args, limit)
-	q += fmt.Sprintf(` ORDER BY last_seen DESC, id DESC LIMIT $%d`, len(args))
+	args = append(args, limit, offset)
+	q += fmt.Sprintf(` ORDER BY last_seen DESC, id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
 	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil, err

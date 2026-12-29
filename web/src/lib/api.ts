@@ -524,7 +524,7 @@ export const api = {
     get<{ count: number; total: number; assets: Asset[] }>(
       `/assets/unauth?kind=${kind}&limit=${limit}&offset=${offset}${taskId ? `&task_id=${encodeURIComponent(taskId)}` : ""}`,
     ).then((r) => ({ assets: r?.assets ?? [], total: r?.total ?? r?.count ?? 0 })),
-  scanUnauth: (opts: { task_id?: number; ids?: number[]; kind?: "endpoint" | "page"; limit?: number } = {}) =>
+  scanUnauth: (opts: { task_id?: number; ids?: number[]; kind?: "endpoint" | "page"; limit?: number; offset?: number } = {}) =>
     post<{
       scanned: number;
       skipped: number;
@@ -532,6 +532,9 @@ export const api = {
       unauth_page: number;
       unauth_page_suspected: number;
       errors?: string[];
+      offset?: number;
+      next_offset?: number;
+      has_more?: boolean;
     }>("/assets/unauth/scan", opts),
   // 资产导出：scope=filtered 时应用当前 DSL/类型/未授权筛选；scope=all 导出全部资产。
   exportAssets: async (opts: {

@@ -290,11 +290,31 @@ export default function AssetsPage() {
   const runUnauthScan = async () => {
     setScanning(true);
     try {
-      const r = await api.scanUnauth({ limit: 300 });
-      const extra = r.skipped ? `，跳过 ${r.skipped} 条写方法` : "";
-      const suspected = r.unauth_page_suspected ? `（其中疑似 ${r.unauth_page_suspected}）` : "";
+      let offset = 0;
+      let scanned = 0;
+      let skipped = 0;
+      let endpoints = 0;
+      let pages = 0;
+      let suspected = 0;
+      const errors: string[] = [];
+      // 候选超过 300 条时自动分批扫描（每批最多 300），直到扫完所有候选。
+      for (let batch = 0; batch < 1000; batch++) {
+        const r = await api.scanUnauth({ limit: 300, offset });
+        scanned += r.scanned ?? 0;
+        skipped += r.skipped ?? 0;
+        endpoints += r.unauth_endpoint ?? 0;
+        pages += r.unauth_page ?? 0;
+        suspected += r.unauth_page_suspected ?? 0;
+        if (r.errors?.length) errors.push(...r.errors);
+        const next = r.next_offset ?? offset + 300;
+        if (!r.has_more || next <= offset) break;
+        offset = next;
+      }
+      const extra = skipped ? `，跳过 ${skipped} 条写方法` : "";
+      const suspectedText = suspected ? `（其中疑似 ${suspected}）` : "";
+      const errorText = errors.length ? `，错误 ${errors.length} 条` : "";
       toast.success(
-        `识别完成：扫描 ${r.scanned} 条，未授权接口 ${r.unauth_endpoint} 个、未授权页面 ${r.unauth_page} 个${suspected}${extra}`,
+        `识别完成：扫描 ${scanned} 条，未授权接口 ${endpoints} 个、未授权页面 ${pages} 个${suspectedText}${extra}${errorText}`,
       );
       setScanOpen(false);
       refresh();
@@ -1052,7 +1072,7 @@ export default function AssetsPage() {
                   HEAD），根据响应判断是否存在未登录即可访问的情况。
                 </p>
                 <p className="text-muted-foreground">
-                  候选：{counts.endpoint ?? 0} 个接口、{counts.service ?? 0} 个服务页面；单次最多扫描 300 条。
+                  候选：{counts.endpoint ?? 0} 个接口、{counts.service ?? 0} 个服务页面；超过 300 条会自动分批扫描全部候选（每批最多 300 条）。
                   POST / PUT / PATCH / DELETE 等写方法会跳过，避免改变线上数据。
                 </p>
               </div>

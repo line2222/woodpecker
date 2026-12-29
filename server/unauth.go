@@ -44,6 +44,7 @@ type unauthScanRequest struct {
 	IDs    []int64 `json:"ids"`
 	Kind   string  `json:"kind"` // endpoint / page / 空=全部
 	Limit  int     `json:"limit"`
+	Offset int     `json:"offset"`
 }
 
 type unauthProbeResult struct {
@@ -115,11 +116,20 @@ func (s *Server) scanUnauth(w http.ResponseWriter, r *http.Request) {
 	if req.Limit <= 0 || req.Limit > unauthScanMaxAssets {
 		req.Limit = unauthScanMaxAssets
 	}
-	candidates, err := as.UnauthCandidates(req.TaskID, req.IDs, req.Limit)
+	if req.Offset < 0 {
+		req.Offset = 0
+	}
+	// Fetch one extra row to tell whether another page of candidates remains.
+	candidates, err := as.UnauthCandidates(req.TaskID, req.IDs, req.Limit+1, req.Offset)
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	hasMore := len(candidates) > req.Limit
+	if hasMore {
+		candidates = candidates[:req.Limit]
+	}
+	nextOffset := req.Offset + len(candidates)
 	kindFilter := strings.ToLower(strings.TrimSpace(req.Kind))
 	if kindFilter == "endpoint" || kindFilter == "page" {
 		filtered := candidates[:0]
@@ -234,6 +244,9 @@ func (s *Server) scanUnauth(w http.ResponseWriter, r *http.Request) {
 		"unauth_page":           page,
 		"unauth_page_suspected": suspected,
 		"errors":                errs,
+		"offset":                req.Offset,
+		"next_offset":           nextOffset,
+		"has_more":              hasMore,
 	})
 }
 
