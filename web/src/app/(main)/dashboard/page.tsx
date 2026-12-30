@@ -240,6 +240,25 @@ export default function DashboardPage() {
     return m;
   }, [findings]);
 
+  // 漏洞处置：已修复 / 待修复 / 其他（误报、忽略、重复、风险接受），按 status 与 retest_status 归类。
+  const findingDisposition = React.useMemo(() => {
+    let fixed = 0;
+    let other = 0;
+    for (const f of findings) {
+      if (
+        f.status === "false_positive" ||
+        f.status === "ignored" ||
+        f.status === "duplicate" ||
+        f.status === "risk_accepted"
+      ) {
+        other++;
+      } else if (f.status === "fixed" || f.retest_status === "fixed") {
+        fixed++;
+      }
+    }
+    return { fixed, pending: findings.length - fixed - other, other };
+  }, [findings]);
+
   const sortedTasks = React.useMemo(
     () =>
       [...tasks]
@@ -276,7 +295,6 @@ export default function DashboardPage() {
 
   // system
   const activeProfile = llmProfiles.find((p) => p.is_default);
-  const enabledTools = tools.filter((t) => t.enabled);
   const pendingCount = pending.length;
 
   // ── token stats per LLM profile ──────────────────────────────────────────
@@ -425,6 +443,23 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
+        {/* 漏洞处置 */}
+        <Card className="gap-1">
+          <CardHeader className="pb-0">
+            <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+              <ShieldCheckIcon className="size-3" /> 漏洞处置
+            </div>
+            <div className="text-2xl font-semibold tabular-nums text-emerald-400">
+              {findingDisposition.fixed}
+            </div>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[10px]">
+            <span className="text-emerald-400">已修复 {findingDisposition.fixed}</span>
+            <span className="text-amber-400">待修复 {findingDisposition.pending}</span>
+            <span className="text-slate-400">其他 {findingDisposition.other}</span>
+          </CardContent>
+        </Card>
+
         {/* 资产节点 */}
         <Card className="gap-1">
           <CardHeader className="pb-0">
@@ -449,27 +484,6 @@ export default function DashboardPage() {
           <CardContent className="text-[10px] text-muted-foreground">
             入 {fmtTokens(displayedTokens.input)}（含缓存 {fmtTokens(displayedTokens.cacheRead)}）· 出{" "}
             {fmtTokens(displayedTokens.output)}
-          </CardContent>
-        </Card>
-
-        {/* 待审批拦截 */}
-        <Card className="gap-1">
-          <CardHeader className="pb-0">
-            <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-              <ShieldCheckIcon className="size-3" /> 待审批拦截
-            </div>
-            <div
-              className={cn(
-                "text-2xl font-semibold tabular-nums",
-                pendingCount > 0 && "text-amber-400",
-              )}
-            >
-              {pendingCount}
-            </div>
-          </CardHeader>
-          <CardContent className="text-[10px] text-muted-foreground">
-            工具 {enabledTools.length}/{tools.length} · MCP {mcpServers.filter((m) => m.enabled).length}/
-            {mcpServers.length} · Agent {agents.filter((a) => a.enabled).length}/{agents.length}
           </CardContent>
         </Card>
       </div>
