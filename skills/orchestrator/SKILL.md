@@ -230,6 +230,7 @@ Skill("sql-injection")
 | AI应用（聊天/RAG/Agent/MCP）或输入进LLM上下文 | `Skill("llm-redteam")` | `12_llm/` |
 | 智能合约/DeFi/Web3 DApp | `Skill("smart-contract-audit")` | `13_web3/` |
 | 移动APP（APK/IPA）或APP配套API | `Skill("mobile-pentest")` → 协议还原后回 `Skill("api-testing")` | `14_mobile/` |
+| 微信小程序（.wxapkg / AppID / 小程序接口） | `Skill("miniprogram-recon")` 解包+提取接口与密钥 → 回 `Skill("api-testing")` | `14_mobile/` |
 | 工控/IoT（Modbus 502/S7 102等指纹、固件） | `Skill("ics-iot-security")`（生产工控默认仅被动分析） | `15_ics_iot/` |
 | 自有软件/客户端二进制抗逆向评估（安全研究向） | `Skill("reverse-audit")`（仅自有/获授权软件） | `16_vuln_research/` |
 | 域内网（LDAP 389/Kerberos 88/SMB 445、域控指纹） | `Skill("ad-pentest")` | `17_ad/` |

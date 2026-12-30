@@ -2,6 +2,14 @@
 
 本项目的重要变更记录在此文件中，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### 微信小程序
+
+#### 新增的功能
+
+- **新增 `miniprogram-recon` 技能**：支持微信小程序 `.wxapkg` 包扫描/解密/解包（明文、PC/Mac `V1MMWX` AES 加密、Android XOR 加密），离线提取接口路径、域名、AppID、硬编码密钥候选，输出可直接登记资产的清单；编排器在遇到小程序目标时自动引导调用。
+
 ## [0.3.21] - 2026-12-30
 
 ### 总览
