@@ -23,8 +23,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import struct
 import sys
+import tempfile
+import zipfile
 from pathlib import Path
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -401,42 +404,82 @@ def cmd_scan(args) -> int:
     return 0
 
 
+def extract_wxapkg_from_zip(zip_path: Path, dest_dir: Path) -> int:
+    """Safely extract .wxapkg members of an uploaded zip into dest_dir. Returns count."""
+    MAX_TOTAL = 1024 * 1024 * 1024  # 1 GiB uncompressed cap
+    MAX_ONE = 256 * 1024 * 1024
+    total = 0
+    count = 0
+    with zipfile.ZipFile(zip_path) as zf:
+        for zi in zf.infolist():
+            if zi.is_dir() or not zi.filename.lower().endswith(".wxapkg"):
+                continue
+            rel = safe_rel_path(zi.filename)
+            if zi.file_size > MAX_ONE or total + zi.file_size > MAX_TOTAL:
+                print(f"[!] skip oversized zip member: {zi.filename} ({zi.file_size} bytes)", file=sys.stderr)
+                continue
+            dst = dest_dir / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(zi) as src, dst.open("wb") as out:
+                shutil.copyfileobj(src, out)
+            total += zi.file_size
+            count += 1
+    return count
+
+
 def cmd_unpack(args) -> int:
     inp = Path(args.input)
     if not inp.exists():
         print(f"输入不存在：{inp}", file=sys.stderr)
         return 1
     outroot = Path(args.output)
-    if inp.is_file():
-        targets = [inp]
-    else:
-        targets = sorted(p for p in inp.rglob("*.wxapkg"))
-        if not targets:
-            print(f"目录中没有 .wxapkg：{inp}", file=sys.stderr)
-            return 1
-    appid_override = args.appid or None
-    reports = []
-    failed = []
-    for t in targets:
-        rel = t.name if inp.is_file() else str(t.relative_to(inp))
-        dest = outroot if len(targets) == 1 else outroot / Path(rel).with_suffix("")
-        try:
-            rep = unpack_one(t, dest, appid=appid_override, force=args.force)
-            rep["output_dir"] = str(dest)
-            reports.append(rep)
-            print(
-                f"[+] {t} -> {dest} (decrypt={rep['decrypt']}, files={rep['file_count']}, appid={rep['appid'] or '?'})"
-            )
-        except Exception as e:  # noqa: BLE001
-            failed.append({"source": str(t), "error": str(e)})
-            print(f"[x] {t}: {e}", file=sys.stderr)
-    manifest = {"packages": reports, "failed": failed}
-    outroot.mkdir(parents=True, exist_ok=True)
-    (outroot / "unpack_manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
-    print(f"manifest: {outroot / 'unpack_manifest.json'}")
-    return 0 if reports else 1
+    tmp: tempfile.TemporaryDirectory | None = None
+    try:
+        if inp.is_file() and inp.suffix.lower() == ".zip":
+            tmp = tempfile.TemporaryDirectory(prefix="mp-zip-")
+            tmpdir = Path(tmp.name)
+            n = extract_wxapkg_from_zip(inp, tmpdir)
+            if n == 0:
+                print(f"zip 中没有 .wxapkg：{inp}", file=sys.stderr)
+                return 1
+            targets = sorted(tmpdir.rglob("*.wxapkg"))
+            base = tmpdir
+        elif inp.is_file():
+            targets = [inp]
+            base = inp
+        else:
+            targets = sorted(p for p in inp.rglob("*.wxapkg"))
+            base = inp
+            if not targets:
+                print(f"目录中没有 .wxapkg：{inp}", file=sys.stderr)
+                return 1
+        appid_override = args.appid or None
+        reports = []
+        failed = []
+        for t in targets:
+            rel = t.name if base.is_file() else str(t.relative_to(base))
+            dest = outroot if len(targets) == 1 else outroot / Path(rel).with_suffix("")
+            try:
+                rep = unpack_one(t, dest, appid=appid_override, force=args.force)
+                rep["output_dir"] = str(dest)
+                rep["source"] = str(inp) if inp.is_file() and inp.suffix.lower() == ".zip" else str(t)
+                reports.append(rep)
+                print(
+                    f"[+] {t} -> {dest} (decrypt={rep['decrypt']}, files={rep['file_count']}, appid={rep['appid'] or '?'})"
+                )
+            except Exception as e:  # noqa: BLE001
+                failed.append({"source": str(t), "error": str(e)})
+                print(f"[x] {t}: {e}", file=sys.stderr)
+        manifest = {"packages": reports, "failed": failed}
+        outroot.mkdir(parents=True, exist_ok=True)
+        (outroot / "unpack_manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        print(f"manifest: {outroot / 'unpack_manifest.json'}")
+        return 0 if reports else 1
+    finally:
+        if tmp is not None:
+            tmp.cleanup()
 
 
 def main() -> int:

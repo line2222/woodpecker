@@ -23,8 +23,10 @@ description: 微信小程序测试。拿到 .wxapkg 包、解包目录或 AppID 
 
 ## Phase 1 — 找包
 
-1. 先看任务附件/工作目录是否已有 `.wxapkg` 或解包目录（用户上传的包通常在任务描述里给了绝对路径）。
-2. 扫描本机 PC 微信缓存（Linux/WSL 会自动映射 `/mnt/c/Users/*/...`）：
+> **部署在 Linux 服务器 / Docker 时**：Agent 容器里没有 Windows 微信缓存，也跑不了 PC 微信/开发者工具。此时**以任务附件为准**：让用户在新建任务/对话里用附件按钮上传 `.wxapkg`（或打包成 `.zip`，单个上传上限 128 MiB），上传后的绝对路径会自动写进任务描述末尾，直接拿来 `unpack` 即可。`scan` 仅在 Woodpecker 与微信运行在同一台机器（Windows 本机 / WSL / 挂载了 Windows 盘的 Linux）时有用；扫不到属于正常，**不要在这里耗时**。
+
+1. 先看任务描述/附件里有没有已上传的 `.wxapkg`、`.zip` 或解包目录（绝对路径）。
+2. 本机部署时再扫描 PC 微信缓存（Linux/WSL 会自动映射 `/mnt/c/Users/*/...`）：
 
 ```bash
 python3 scripts/wxapkg_tool.py scan
@@ -47,7 +49,7 @@ python3 scripts/wxapkg_tool.py scan --root /path/to/packages
 ## Phase 2 — 解密 + 解包
 
 ```bash
-python3 scripts/wxapkg_tool.py unpack <wxapkg文件或目录> -o mp_recon/unpacked
+python3 scripts/wxapkg_tool.py unpack <wxapkg文件、目录或上传的.zip> -o mp_recon/unpacked
 # PC 微信加密包（V1MMWX）需要 appid：
 python3 scripts/wxapkg_tool.py unpack <包路径> -o mp_recon/unpacked --appid wx1234567890abcdef
 ```
@@ -97,8 +99,8 @@ python3 scripts/extract_api.py mp_recon/unpacked -o mp_recon/extract
 小程序包只有静态面，登录态和真实参数要靠运行态：
 
 1. **抓包**
-   - 优先让用户用**微信开发者工具**打开项目（解包目录含 `app.json` 时可直接导入；必要时补 `project.config.json`），打开「设置 → 代理 → 手动代理」，指到 Woodpecker 的 MITM 代理（默认 `127.0.0.1:8788`，见 系统 → 设置 的 `traffic_proxy`），并信任 `data/traffic/_ca/mitmproxy-ca-cert.pem`；
-   - 或让用户在真机/PC 微信上抓包（手机 Wi-Fi 代理、Proxifier 等）后把接口/请求交给 Agent；用 `traffic_search` 搜索已录制的流量；
+   - 服务器部署时容器里的 `127.0.0.1:8788` 外部设备访问不到，不要硬连。优先让用户在**自己电脑/手机上**用微信开发者工具、Charles/Reqable/Proxifier 等抓包，再把关键请求/响应（或 HAR 文件）发给 Agent；
+   - 若 Woodpecker 与抓包端在同一台机器，可把代理指到 Woodpecker 的 MITM 代理（默认 `127.0.0.1:8788`，见 系统 → 设置 的 `traffic_proxy`），并信任 `data/traffic/_ca/mitmproxy-ca-cert.pem`，之后用 `traffic_search` 查已录制的流量；
    - 抓不到实时代理时，**不要硬耗时**：把静态接口清单 + 用户提供的请求/返回/凭据直接拿来测。
 2. **登录态**：小程序常见 `wx.login()` → 后端用 `code` 换 `token/session`，请求头常见 `Authorization: Bearer ...`、`token`、`X-Token`、`Cookie`。把抓到的 token 当会话重放/换 id；没有会话先测未登录面。
 3. **测试覆盖**（与 Web 流程一致，按现有类型矩阵打，不要偏科）：
