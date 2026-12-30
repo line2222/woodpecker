@@ -100,6 +100,7 @@ import type {
   TaskCategory,
   TaskConstraint,
   TaskGoal,
+  TaskSpec,
   TaskLLMResolutions,
   TaskNode,
   TaskScopeRow,
@@ -284,6 +285,7 @@ export const api = {
   createTask: (input: {
     name?: string;
     categoryId?: number;
+    specId?: number;
     description: string;
     goal: string;
     llmProfileIds?: number[];
@@ -298,6 +300,7 @@ export const api = {
     post<Task>("/tasks", {
       name: input.name ?? "",
       category_id: input.categoryId ?? null,
+      spec_id: input.specId ?? null,
       description: input.description,
       goal: input.goal,
       llm_profile_ids: input.llmProfileIds ?? [],
@@ -333,6 +336,17 @@ export const api = {
     input: Partial<Pick<TaskTemplate, "name" | "description" | "goal" | "category_id" | "intercept_rules">>,
   ) => patch<TaskTemplate>(`/task-templates/${id}`, input),
   deleteTaskTemplate: (id: number) => del<{ deleted: number }>(`/task-templates/${id}`),
+  taskSpecs: () => get<{ specs: TaskSpec[] }>("/task-specs").then((r) => arr(r.specs)),
+  taskSpec: (id: number) => get<TaskSpec>(`/task-specs/${id}`),
+  createTaskSpec: (input: { name: string; description?: string; content: string }) =>
+    post<TaskSpec>("/task-specs", {
+      name: input.name,
+      description: input.description ?? "",
+      content: input.content,
+    }),
+  updateTaskSpec: (id: number, input: { name?: string; description?: string; content?: string }) =>
+    patch<TaskSpec>(`/task-specs/${id}`, input),
+  deleteTaskSpec: (id: number) => del<{ deleted: number }>(`/task-specs/${id}`),
   updateTaskLLMProfiles: (id: string, llmProfileIds: number[], activeLLMProfileId?: number) =>
     put<{
       id: string;

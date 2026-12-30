@@ -34,6 +34,8 @@ type TaskDTO struct {
 	Name               string             `json:"name"` // 可选任务名称;空=未命名
 	CategoryID         *int64             `json:"category_id,omitempty"`
 	CategoryName       string             `json:"category_name,omitempty"`
+	SpecID             *int64             `json:"spec_id,omitempty"`   // 创建时选定的规范(锁定)
+	SpecName           string             `json:"spec_name,omitempty"` // 规范名称快照
 	Pinned             bool               `json:"pinned"`
 	PinnedAt           string             `json:"pinned_at,omitempty"`
 	Description        string             `json:"description"`
@@ -114,6 +116,8 @@ func taskDTO(t *Task, status string) TaskDTO {
 		Name:               lifecycle.Name,
 		CategoryID:         lifecycle.CategoryID,
 		CategoryName:       lifecycle.CategoryName,
+		SpecID:             cloneInt64Ptr(t.SpecID),
+		SpecName:           t.SpecName,
 		Pinned:             lifecycle.PinnedAt > 0,
 		PinnedAt:           completedRFC(lifecycle.PinnedAt),
 		Description:        t.Description,

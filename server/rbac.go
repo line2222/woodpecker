@@ -59,7 +59,8 @@ func permissionForRequest(method, fullPath string) string {
 		return "dashboard:read"
 	case strings.HasPrefix(p, "/exploration/findings"):
 		return crudPerm(method, "finding")
-	case strings.HasPrefix(p, "/task-categories"), strings.HasPrefix(p, "/task-templates"):
+	case strings.HasPrefix(p, "/task-categories"), strings.HasPrefix(p, "/task-templates"),
+		strings.HasPrefix(p, "/task-specs"):
 		if method == http.MethodGet || method == http.MethodHead {
 			return "task:read"
 		}

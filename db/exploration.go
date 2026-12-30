@@ -201,6 +201,19 @@ func (s *ExplorationStore) Root() (description, goal string, err error) {
 	return d.String, goal, err
 }
 
+// TaskSpec returns the 规范 snapshot chosen when this exploration's task was
+// created (empty strings when no spec was selected). The snapshot lives on the
+// task row so it stays locked for the task's whole lifetime even if the spec
+// library entry is edited or deleted.
+func (s *ExplorationStore) TaskSpec() (name, content string, err error) {
+	var n, c sql.NullString
+	err = s.db.QueryRow(`SELECT spec_name, spec_content FROM tasks WHERE exploration_id=$1`, s.expID).Scan(&n, &c)
+	if err == sql.ErrNoRows {
+		return "", "", nil
+	}
+	return n.String, c.String, err
+}
+
 // AddNode writes a typed reasoning node with optional anchors to asset ids.
 func (s *ExplorationStore) AddNode(kind string, payload map[string]any, priority int, state, origin string, anchors []int64) (int64, error) {
 	raw, _ := json.Marshal(payload)

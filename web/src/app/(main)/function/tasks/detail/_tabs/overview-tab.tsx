@@ -448,6 +448,12 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             <div className="text-xs font-medium text-muted-foreground">目标</div>
             <p className="text-sm whitespace-pre-wrap break-words">{task?.goal?.trim() || "—"}</p>
           </div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <div className="text-xs font-medium text-muted-foreground">
+              规范（创建时选定，锁定不可更换；所有 Agent 每轮强制携带）
+            </div>
+            <p className="text-sm whitespace-pre-wrap break-words">{task?.spec_name?.trim() || "未选择规范"}</p>
+          </div>
         </CardContent>
       </Card>
       {/* 目标管理：查看/新增/修改/删除本任务的探索目标。新增与修改会通知规划者并复活任务，

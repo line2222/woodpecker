@@ -640,6 +640,26 @@ DROP TRIGGER IF EXISTS trg_task_templates_upd ON task_templates;
 CREATE TRIGGER trg_task_templates_upd BEFORE UPDATE ON task_templates
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- 任务规范库：创建任务时可单选一份「规范」，选定后快照进 tasks（spec_name/spec_content），
+-- 任务生命周期内锁定不可更换；所有任务级 Agent 每轮把规范全文强制注入系统提示。
+CREATE TABLE IF NOT EXISTS task_specs (
+    id          BIGSERIAL PRIMARY KEY,
+    name        TEXT NOT NULL,
+    nkey        TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    content     TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_task_specs_updated ON task_specs(updated_at DESC, id DESC);
+DROP TRIGGER IF EXISTS trg_task_specs_upd ON task_specs;
+CREATE TRIGGER trg_task_specs_upd BEFORE UPDATE ON task_specs
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+-- 任务选择的规范快照(创建时写入,锁定不可改;spec_id 仅作溯源,规范被删也不影响已建任务)。
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS spec_id BIGINT REFERENCES task_specs(id) ON DELETE SET NULL;
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS spec_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS spec_content TEXT NOT NULL DEFAULT '';
+
 -- Direct, read-only task context inheritance. Relations are intentionally not
 -- recursive: a task sees only the source tasks explicitly chosen at creation.
 CREATE TABLE IF NOT EXISTS task_relations (

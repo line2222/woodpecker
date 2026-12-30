@@ -133,6 +133,7 @@ import type {
   TaskArchive,
   TaskArchiveState,
   TaskCategory,
+  TaskSpec,
   TaskStatus,
 } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -3042,6 +3043,8 @@ function CreateTaskSheet({
   const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState("");
   const [categoryID, setCategoryID] = React.useState<number | undefined>(undefined);
+  const [specID, setSpecID] = React.useState<number | undefined>(undefined);
+  const [specs, setSpecs] = React.useState<TaskSpec[]>([]);
   const [description, setDescription] = React.useState("");
   const [goal, setGoal] = React.useState("");
   const [selectedTemplateID, setSelectedTemplateID] = React.useState<number | null>(null);
@@ -3074,6 +3077,15 @@ function CreateTaskSheet({
       .then(setCompanies)
       .catch(() => setCompanies([]));
   }, []);
+
+  // 每次打开新建抽屉都刷新规范库列表（规范库可能在别处刚改过）。
+  React.useEffect(() => {
+    if (!open) return;
+    api
+      .taskSpecs()
+      .then(setSpecs)
+      .catch(() => setSpecs([]));
+  }, [open]);
 
   // pickFiles uploads the chosen files into this draft's staging dir and appends their
   // absolute paths to the description; the task's agents open them by path via Read/Bash.
@@ -3113,6 +3125,7 @@ function CreateTaskSheet({
       await api.createTask({
         name: name.trim(),
         categoryId: categoryID,
+        specId: specID,
         description: description.trim(),
         goal: goal.trim(),
         llmProfileIds: llmProfileIDs.map(Number),
@@ -3129,6 +3142,7 @@ function CreateTaskSheet({
       toast.success("任务已创建");
       setName("");
       setCategoryID(undefined);
+      setSpecID(undefined);
       setDescription("");
       setGoal("");
       setSelectedTemplateID(null);
@@ -3207,6 +3221,30 @@ function CreateTaskSheet({
                 portalContainer={sheetContentRef}
               />
               <FieldDescription>可选，单个分类；用于任务列表筛选和归档，不影响 Agent 执行。</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="task-spec">规范（可选）</FieldLabel>
+              <Select
+                value={specID != null ? String(specID) : "__none__"}
+                onValueChange={(v) => setSpecID(v === "__none__" ? undefined : Number(v))}
+              >
+                <SelectTrigger id="task-spec" className="w-full">
+                  <SelectValue placeholder="不携带规范" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="__none__">不携带规范</SelectItem>
+                    {specs.map((spec) => (
+                      <SelectItem key={spec.id} value={String(spec.id)}>
+                        {spec.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                单选一份；创建后锁定不可更换，所有 Agent 每轮强制携带规范全文。规范在「系统 → 规范库」管理。
+              </FieldDescription>
             </Field>
             <div className="grid gap-2">
               <Label htmlFor="description">描述</Label>

@@ -744,6 +744,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/task-templates", s.pgCreateTaskTemplate)
 	mux.HandleFunc("PATCH /api/task-templates/{id}", s.pgUpdateTaskTemplate)
 	mux.HandleFunc("DELETE /api/task-templates/{id}", s.pgDeleteTaskTemplate)
+	// 任务规范库（创建任务时可选的「规范」；选定后快照进任务、每轮强制携带）
+	mux.HandleFunc("GET /api/task-specs", s.pgListTaskSpecs)
+	mux.HandleFunc("POST /api/task-specs", s.pgCreateTaskSpec)
+	mux.HandleFunc("GET /api/task-specs/{id}", s.pgGetTaskSpec)
+	mux.HandleFunc("PATCH /api/task-specs/{id}", s.pgUpdateTaskSpec)
+	mux.HandleFunc("DELETE /api/task-specs/{id}", s.pgDeleteTaskSpec)
 	mux.HandleFunc("GET /api/tasks/{id}", s.getTask)
 	mux.HandleFunc("PATCH /api/tasks/{id}", s.updateTaskMetadata)
 	mux.HandleFunc("PATCH /api/tasks/{id}/category", s.updateTaskCategory)
@@ -1601,6 +1607,7 @@ func truncateReply(s string) string {
 type createTaskReq struct {
 	Name                 string   `json:"name,omitempty"` // 可选任务名称;省略/空=未命名
 	CategoryID           *int64   `json:"category_id,omitempty"`
+	SpecID               *int64   `json:"spec_id,omitempty"` // 可选;创建时选定的规范(快照进任务,锁定不可改)
 	Description          string   `json:"description"`
 	Goal                 string   `json:"goal"`
 	LLMProfileID         *int64   `json:"llm_profile_id,omitempty"`    // 指定运行本任务的 LLM 配置;省略/null=用激活配置
@@ -1688,7 +1695,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		ownerID = &id
 	}
 	t, err := s.m.CreateTaskWithOptions(req.Description, req.Goal, db.TaskCreateOptions{
-		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID,
+		Name: strings.TrimSpace(req.Name), CategoryID: req.CategoryID, SpecID: req.SpecID,
 		SourceTaskIDs: sourceIDs, CompanyIDs: req.CompanyIDs, LLMProfileIDs: req.LLMProfileIDs,
 		TimeoutSeconds: req.TimeoutSeconds, PlanHeartbeatSeconds: req.PlanHeartbeatSeconds,
 		CoverageEnabled: req.CoverageEnabled,
@@ -1698,6 +1705,10 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, db.ErrTaskCategoryInvalid) || errors.Is(err, db.ErrTaskCategoryNotFound) {
 			writeErr(w, 400, "任务分类不存在或无效")
+			return
+		}
+		if errors.Is(err, db.ErrTaskSpecInvalid) || errors.Is(err, db.ErrTaskSpecNotFound) {
+			writeErr(w, 400, "任务规范不存在或无效")
 			return
 		}
 		if errors.Is(err, db.ErrTaskCompanyIDsInvalid) || errors.Is(err, db.ErrTaskCompanyNotFound) {

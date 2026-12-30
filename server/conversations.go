@@ -517,16 +517,17 @@ func (s *Server) runConversation(c *db.Conversation, msg, busyKey string, userMe
 	if len(userMessage) == 1 {
 		ctx = intercept.WithReviewContext(ctx, "", intercept.ReviewBackground{Source: intercept.BackgroundUserMessage, Text: userMessage[0]})
 	}
-	go s.runConversationTurn(ctx, cancel, c, msg, busyKey)
+	go s.runConversationTurn(ctx, cancel, c, msg, busyKey, "")
 }
 
 // runConversationSync runs ONE agent turn on a conversation and BLOCKS until the
 // run ends (clearing busyKey). runConversation wraps it in a goroutine for the
 // fire-and-forget chat path; the P3 trigger queue calls it directly so it can wait
-// for completion before starting the next queued fire for the same agent.
-func (s *Server) runConversationSync(c *db.Conversation, msg, busyKey string) {
+// for completion before starting the next queued fire for the same agent. specBlock
+// (optional) is the task 规范 block for task-triggered runs.
+func (s *Server) runConversationSync(c *db.Conversation, msg, busyKey, specBlock string) {
 	ctx, cancel := s.conversationRunContext(c.ID, busyKey)
-	s.runConversationTurn(ctx, cancel, c, msg, busyKey)
+	s.runConversationTurn(ctx, cancel, c, msg, busyKey, specBlock)
 }
 
 // Register cancellation before returning 202, so an immediate stop/delete cannot
@@ -541,7 +542,43 @@ func (s *Server) conversationRunContext(id int64, busyKey string) (context.Conte
 	return ctx, cancel
 }
 
-func (s *Server) runConversationTurn(ctx context.Context, cancel context.CancelCauseFunc, c *db.Conversation, msg, busyKey string) {
+// taskSpecBlockForTaskID returns the 规范 block for a live task by id (empty if
+// the task is unknown or has no spec).
+func (s *Server) taskSpecBlockForTaskID(taskID int64) string {
+	if taskID <= 0 || s.m == nil {
+		return ""
+	}
+	task, ok := s.m.Task(strconv.FormatInt(taskID, 10))
+	if !ok || task == nil || task.Store == nil {
+		return ""
+	}
+	name, content, err := task.Store.TaskSpec()
+	if err != nil {
+		return ""
+	}
+	return agent.RenderTaskSpecBlock(name, content)
+}
+
+// taskSpecBlockForConversation returns the 规范 prompt block for a conversation
+// that belongs to a task (currently the finding retester, resolved through the
+// retest record → finding → task). Other conversations are task-independent and
+// carry no spec.
+func (s *Server) taskSpecBlockForConversation(c *db.Conversation) string {
+	if c == nil || c.AgentKey != db.FindingRetestAgentKey || s.m == nil || s.m.pg == nil {
+		return ""
+	}
+	r, err := s.m.pg.FindingRetestForConversation(context.Background(), c.ID)
+	if err != nil || r == nil {
+		return ""
+	}
+	f, err := s.m.pg.GetFinding(r.FindingID)
+	if err != nil || f == nil || f.TaskID == nil {
+		return ""
+	}
+	return s.taskSpecBlockForTaskID(*f.TaskID)
+}
+
+func (s *Server) runConversationTurn(ctx context.Context, cancel context.CancelCauseFunc, c *db.Conversation, msg, busyKey, specBlock string) {
 	defer func() {
 		cancel(agent.AbortChatTurnFinished)
 		s.chatMu.Lock()
@@ -608,7 +645,17 @@ func (s *Server) runConversationTurn(ctx context.Context, cancel context.CancelC
 	}
 	// On a manual stop ctx is cancelled; Chat already emits a clean "已手动停止"
 	// step, so skip the raw-error entry — only surface genuine failures.
-	if _, err := ca.Chat(ctx, c.AgentKey, sessionID, msg, maxTurns, maxDuration, webSearch, emit); err != nil {
+	chatCtx := ctx
+	// 任务对话 Agent（具体任务触发的自定义 Agent、漏洞复测）携带该任务创建时选定的规范快照，
+	// 与任务内 Agent 一致；任务无关的普通对话不带规范。
+	block := specBlock
+	if block == "" {
+		block = s.taskSpecBlockForConversation(c)
+	}
+	if block != "" {
+		chatCtx = agent.WithTaskSpecBlock(ctx, block)
+	}
+	if _, err := ca.Chat(chatCtx, c.AgentKey, sessionID, msg, maxTurns, maxDuration, webSearch, emit); err != nil {
 		finishReason = err.Error()
 		if ctx.Err() == nil {
 			_, _ = pg.AppendConvActivity(c.ID, db.Activity{Worker: c.AgentKey, Kind: "text", IsError: true,
@@ -863,7 +910,7 @@ func (s *Server) runTriggeredRun(item triggeredRun) {
 	s.chatMu.Lock()
 	s.chatBusy[busyKey] = true
 	s.chatMu.Unlock()
-	s.runConversationSync(c, msg, busyKey)
+	s.runConversationSync(c, msg, busyKey, s.taskSpecBlockForTaskID(item.taskID))
 }
 
 // firstLine returns a single-line, length-capped preview (shared with summaries).

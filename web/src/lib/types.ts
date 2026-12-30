@@ -9,6 +9,8 @@ export interface Task {
   name?: string; // 可选任务名称;空/缺省=未命名,展示时回退到描述
   category_id?: number;
   category_name?: string;
+  spec_id?: number; // 创建时选定的规范(锁定不可换)
+  spec_name?: string; // 规范名称快照
   pinned?: boolean;
   pinned_at?: string | null;
   description: string;
@@ -56,6 +58,17 @@ export interface TaskTemplate {
   goal: string;
   category_id?: number | null; // 预设分类；null/缺省=无
   intercept_rules?: AssetInterceptRuleInput[]; // 预设的任务级拦截/允许规则
+  created_at: string;
+  updated_at: string;
+}
+
+// TaskSpec 是任务「规范库」里的一份规范；新建任务时可单选一份，选定后快照进任务，
+// 全生命周期锁定不可更换，所有任务级 Agent 每轮强制携带。
+export interface TaskSpec {
+  id: number;
+  name: string;
+  description: string;
+  content?: string; // 列表接口不返回正文；详情/创建/更新返回
   created_at: string;
   updated_at: string;
 }
