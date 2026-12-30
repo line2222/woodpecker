@@ -28,17 +28,17 @@ Woodpecker（啄木鸟）— AI 自主渗透测试系统（Go 后端 + Next.js �
 
 以下为当前界面截图。
 
-| 仪表盘（总览 / Token 消耗 / 活动流） | 任务列表 |
+| 总览（Token 消耗 / 活动流） | 任务列表 |
 | :---: | :---: |
-| ![仪表盘](screenshots/dashboard.png) | ![任务](screenshots/tasks.png) |
+| ![总览](screenshots/dashboard.png) | ![任务](screenshots/tasks.png) |
 
 | 任务 · 执行过程（会话 / 工具调用） | 探索链路 |
 | :---: | :---: |
 | ![执行过程](screenshots/sessions.png) | ![探索链路](screenshots/graph.png) |
 
-| 发现 | 资产 |
+| 漏洞 | 资产 |
 | :---: | :---: |
-| ![发现](screenshots/findings.png) | ![资产](screenshots/assets.png) |
+| ![漏洞](screenshots/findings.png) | ![资产](screenshots/assets.png) |
 
 | 资产覆盖图（力导向布局 · 已测高亮 · 节点折叠展开） |
 | :---: |
