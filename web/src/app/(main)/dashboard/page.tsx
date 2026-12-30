@@ -451,6 +451,27 @@ export default function DashboardPage() {
             {fmtTokens(displayedTokens.output)}
           </CardContent>
         </Card>
+
+        {/* 待审批拦截 */}
+        <Card className="gap-1">
+          <CardHeader className="pb-0">
+            <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+              <ShieldCheckIcon className="size-3" /> 待审批拦截
+            </div>
+            <div
+              className={cn(
+                "text-2xl font-semibold tabular-nums",
+                pendingCount > 0 && "text-amber-400",
+              )}
+            >
+              {pendingCount}
+            </div>
+          </CardHeader>
+          <CardContent className="text-[10px] text-muted-foreground">
+            工具 {enabledTools.length}/{tools.length} · MCP {mcpServers.filter((m) => m.enabled).length}/
+            {mcpServers.length} · Agent {agents.filter((a) => a.enabled).length}/{agents.length}
+          </CardContent>
+        </Card>
       </div>
 
       {/* ── Row 2: LLM Token 消耗 ── */}
