@@ -89,6 +89,10 @@ func applyStaged(p Paths) (Action, State) {
 		_ = os.Remove(p.Marker)
 		return Continue, State{FailedStage: true, Detail: "换装失败：" + err.Error()}
 	}
+	// 二进制换装成功后再合并新版 skills/；skill 同步失败不阻止二进制升级。
+	if err := syncSkills(p); err != nil {
+		log.Printf("[update] 新版本 skill 同步失败（不影响二进制升级）：%v", err)
+	}
 
 	// 换装成功。保留标记，交给下一次启动（跑的就是新版）确认是否稳定。
 	m.Attempts = 0

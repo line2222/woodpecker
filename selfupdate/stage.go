@@ -92,6 +92,13 @@ func Stage(ctx context.Context, c *http.Client, rel *Release, currentVersion str
 		return fmt.Errorf("SHA256 不匹配：期望 %s，实际 %s（下载损坏或被篡改）", short(want), short(got))
 	}
 
+	// 发布包里除二进制外还带 skills/；一并暂存，待 Bootstrap 换装时合并进技能目录。
+	stagedSkillsDone := false
+	defer func() {
+		if !stagedSkillsDone {
+			_ = os.RemoveAll(stagedSkillsDir(p))
+		}
+	}()
 	prog(PhaseExtract, -1, "解压并冒烟测试…")
 	if err := extractBinary(zipPath, binPath); err != nil {
 		return err
@@ -99,6 +106,10 @@ func Stage(ctx context.Context, c *http.Client, rel *Release, currentVersion str
 	if err := smokeTest(binPath); err != nil {
 		return fmt.Errorf("新版本无法在当前系统上运行: %w", err)
 	}
+	if _, err := extractSkills(zipPath, stagedSkillsDir(p)); err != nil {
+		return fmt.Errorf("暂存内置 skill: %w", err)
+	}
+	stagedSkillsDone = true
 
 	// 暂存件自己的 sha256 单独存一份：下次启动换装前还要再校验一次，
 	// 防止暂存后到重启前这段时间里文件被改动或写坏。

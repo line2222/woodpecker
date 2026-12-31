@@ -110,6 +110,7 @@ func writeMarker(path string, m marker) error {
 func cleanStaged(p Paths) {
 	_ = os.Remove(p.New)
 	_ = os.Remove(p.Sum)
+	_ = os.RemoveAll(stagedSkillsDir(p))
 }
 
 // CompareVersions 比较两个版本号，返回 -1/0/1（a<b / a==b / a>b）。
