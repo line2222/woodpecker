@@ -1520,6 +1520,21 @@ export const api = {
     get<TrafficDetail>(`/traffic/exchange?id=${encodeURIComponent(id)}`),
   trafficMeta: (id: string) =>
     get<TrafficExchange>(`/traffic/meta?id=${encodeURIComponent(id)}`),
+  // 导入 HAR 抓包文件（DevTools / Charles / Fiddler / Reqable / 微信开发者工具 导出）到流量库
+  trafficImportHar: async (file: File) => {
+    if (MOCK) return { ok: true, file: file.name, total: 0, imported: 0, skipped: 0 };
+    const fd = new FormData();
+    fd.append("file", file);
+    const token = getToken();
+    const r = await fetch("/api/traffic/import", {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body?.error || `导入失败(${r.status})`);
+    return body as { ok: boolean; file: string; total: number; imported: number; skipped: number };
+  },
   findingTraffic: (findingId: string) =>
     get<{ exchanges: TrafficExchange[] }>(`/exploration/findings/${findingId}/traffic`).then((r) => r.exchanges ?? []),
   linkFindingTraffic: (findingId: string, exchangeIds: string[]) =>

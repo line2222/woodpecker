@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-import { RefreshCwIcon, SearchIcon } from "lucide-react";
+import { RefreshCwIcon, SearchIcon, UploadIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { PacketShotModal } from "@/components/packet-shot-modal";
@@ -44,6 +44,8 @@ export default function TrafficPage() {
   const [status, setStatus] = React.useState("");
   const [body, setBody] = React.useState("");
   const [selected, setSelected] = React.useState<TrafficExchange | null>(null);
+  const [importing, setImporting] = React.useState(false);
+  const harInputRef = React.useRef<HTMLInputElement>(null);
   const size = 100;
 
   const load = React.useCallback(
@@ -70,6 +72,25 @@ export default function TrafficPage() {
 
   const pages = Math.max(1, Math.ceil(total / size));
 
+  const importHar = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setImporting(true);
+    try {
+      const res = await api.trafficImportHar(file);
+      toast.success(
+        `HAR 导入完成：${res.imported} 条` + (res.skipped > 0 ? `，跳过 ${res.skipped} 条（非 http(s) 或无 URL）` : ""),
+      );
+      setPage(0);
+      load(0);
+    } catch (err) {
+      toast.error("HAR 导入失败：" + (err as Error).message);
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="flex flex-1 flex-col gap-4 p-4 lg:p-6">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -79,9 +100,21 @@ export default function TrafficPage() {
             自动录制的目标 HTTP(S) 流量包（漏洞复现步骤会自动关联这里对应的报文，可打开截图模式留证）
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => load()}>
-          <RefreshCwIcon /> 刷新
-        </Button>
+        <div className="flex items-center gap-2">
+          <input
+            ref={harInputRef}
+            type="file"
+            accept=".har,.json,application/json"
+            className="hidden"
+            onChange={(e) => void importHar(e)}
+          />
+          <Button variant="outline" size="sm" disabled={importing} onClick={() => harInputRef.current?.click()}>
+            <UploadIcon /> {importing ? "导入中…" : "导入 HAR"}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => load()}>
+            <RefreshCwIcon /> 刷新
+          </Button>
+        </div>
       </div>
 
       <Card>

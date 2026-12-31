@@ -9,6 +9,7 @@
 #### 新增的功能
 
 - **新增 `miniprogram-recon` 技能**：支持微信小程序 `.wxapkg` 包扫描/解密/解包（明文、PC/Mac `V1MMWX` AES 加密、Android XOR 加密），离线提取接口路径、域名、AppID、硬编码密钥候选，输出可直接登记资产的清单；编排器在遇到小程序目标时自动引导调用。Linux 服务器 / Docker 部署时通过任务附件上传 `.wxapkg` 或 `.zip` 即可直接解包，不依赖本机微信缓存。
+- **流量页支持导入 HAR 抓包文件**：可将浏览器 DevTools / Charles / Fiddler / Reqable / 微信开发者工具等导出的 `.har` 上传（`POST /api/traffic/import`，≤256MB），解析后进入与 MITM 录制相同的流量库与正文索引，可在流量页直接查看；技能附带 `traffic_query.py` 供 Agent 按 host/URL/状态查询与查看完整请求响应。
 
 ## [0.3.21] - 2026-12-30
 

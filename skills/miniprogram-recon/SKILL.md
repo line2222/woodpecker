@@ -98,10 +98,15 @@ python3 scripts/extract_api.py mp_recon/unpacked -o mp_recon/extract
 
 小程序包只有静态面，登录态和真实参数要靠运行态：
 
-1. **抓包**
-   - 服务器部署时容器里的 `127.0.0.1:8788` 外部设备访问不到，不要硬连。优先让用户在**自己电脑/手机上**用微信开发者工具、Charles/Reqable/Proxifier 等抓包，再把关键请求/响应（或 HAR 文件）发给 Agent；
-   - 若 Woodpecker 与抓包端在同一台机器，可把代理指到 Woodpecker 的 MITM 代理（默认 `127.0.0.1:8788`，见 系统 → 设置 的 `traffic_proxy`），并信任 `data/traffic/_ca/mitmproxy-ca-cert.pem`，之后用 `traffic_search` 查已录制的流量；
-   - 抓不到实时代理时，**不要硬耗时**：把静态接口清单 + 用户提供的请求/返回/凭据直接拿来测。
+1. **抓包 / HAR 导入**
+   - 服务器部署时容器里的 `127.0.0.1:8788` 外部设备访问不到，不要硬连。优先让用户在**自己电脑/手机上**用微信开发者工具、Charles/Reqable/Fiddler/Proxifier 等抓包，导出 `.har` 文件，在 Woodpecker「**流量**」页点「**导入 HAR**」上传（≤256MB，非 http(s) 条目自动跳过）；
+   - 导入后的记录与 MITM 录制共用同一流量库，Agent 直接查库（worker 提示词里的 `DataDir` 即数据目录，容器内通常 `/app/data`）：
+     ```bash
+     python3 scripts/traffic_query.py --data "$DataDir" --host api.example.com --url /api/ --limit 50
+     python3 scripts/traffic_query.py --data "$DataDir" --show <exchange-id>   # 看完整请求/响应
+     ```
+   - 若 Woodpecker 与抓包端在同一台机器，也可把代理指到 Woodpecker 的 MITM 代理（默认 `127.0.0.1:8788`，见 系统 → 设置 的 `traffic_proxy`），并信任 `data/traffic/_ca/mitmproxy-ca-cert.pem`；
+   - 抓不到包/流量时，**不要硬耗时**：把静态接口清单 + 用户提供的请求/返回/凭据直接拿来测。
 2. **登录态**：小程序常见 `wx.login()` → 后端用 `code` 换 `token/session`，请求头常见 `Authorization: Bearer ...`、`token`、`X-Token`、`Cookie`。把抓到的 token 当会话重放/换 id；没有会话先测未登录面。
 3. **测试覆盖**（与 Web 流程一致，按现有类型矩阵打，不要偏科）：
    - 未授权接口 / 缺参仍返回业务数据、空列表与登录闸区分

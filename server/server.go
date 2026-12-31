@@ -920,6 +920,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/traffic", s.getTraffic)
 	mux.HandleFunc("GET /api/traffic/exchange", s.getTrafficExchange)
 	mux.HandleFunc("GET /api/traffic/meta", s.getTrafficMeta)
+	mux.HandleFunc("POST /api/traffic/import", s.importTraffic) // 导入 HAR 抓包文件到流量库
 	mux.HandleFunc("GET /api/exploration/findings/{id}/traffic", s.listFindingTraffic)
 	mux.HandleFunc("POST /api/exploration/findings/{id}/traffic", s.linkFindingTraffic)
 	mux.HandleFunc("DELETE /api/exploration/findings/{id}/traffic/{eid}", s.unlinkFindingTraffic)
